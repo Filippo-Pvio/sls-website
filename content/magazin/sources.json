@@ -149,5 +149,35 @@
     "title": "Bundesnotarkammer, Rundschreiben 6/2026: eNoVA – stufenweiser Beginn der Verpflichtungen",
     "url": "https://www.bnotk.de/aufgaben-und-taetigkeiten/rundschreiben/details/elektronischer-notar-verwaltungs-austausch-enova-erste-verpflichtungen-ab-dem-1-oktober-2026",
     "checkedAt": "2026-11-17"
+  },
+  "nrw_starkregen_vorsorge": {
+    "title": "Umweltministerium NRW: Starkregen – Tipps und Hinweise zum Schutz vor Überflutungen",
+    "url": "https://www.flussgebiete.nrw.de/system/files/atoms/files/starkregen_schutz_vor_ueberflutungen.pdf",
+    "checkedAt": "2026-11-24"
+  },
+  "bkg_starkregen": {
+    "title": "Bundesamt für Kartographie und Geodäsie: Hinweiskarte Starkregengefahren",
+    "url": "https://bkg.bund.de/starkregengefahren",
+    "checkedAt": "2026-11-24"
+  },
+  "nrw_hochwasserportal": {
+    "title": "Umweltportal NRW: Karten, Warnungen und Informationen zu Hochwasser und Starkregen",
+    "url": "https://www.umweltportal.nrw.de/hochwasserinformation",
+    "checkedAt": "2026-11-24"
+  },
+  "duesseldorf_rueckstauschutz": {
+    "title": "Stadtentwässerungsbetrieb Düsseldorf: Rückstauschutz und Wartung",
+    "url": "https://www.duesseldorf.de/kanal/grundstuecksinfo/starkregen-ueberflutungsschutz/rueckstauschutz",
+    "checkedAt": "2026-11-24"
+  },
+  "vz_elementarschaden": {
+    "title": "Verbraucherzentrale: Versicherungsschutz gegen Elementarschäden",
+    "url": "https://www.verbraucherzentrale.de/wissen/geld-versicherungen/weitere-versicherungen/versicherungsschutz-gegen-elementarschaeden-11440",
+    "checkedAt": "2026-11-24"
+  },
+  "bbk_schutz_suchen": {
+    "title": "Bundesamt für Bevölkerungsschutz und Katastrophenhilfe: Schutz suchen bei Hochwasser und Starkregen",
+    "url": "https://www.bbk.bund.de/DE/Warnung-Vorsorge/Vorsorge/Schutz-suchen/schutz-suchen_node.html",
+    "checkedAt": "2026-11-24"
   }
 }
