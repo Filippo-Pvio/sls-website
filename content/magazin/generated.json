@@ -40,6 +40,10 @@
     "url": "/blog/themen/verkaufen-bewerten/seite/2/"
   },
   {
+    "path": "blog/themen/verkaufen-bewerten/seite/3/index.html",
+    "url": "/blog/themen/verkaufen-bewerten/seite/3/"
+  },
+  {
     "path": "blog/themen/kaufen-finanzieren/index.html",
     "url": "/blog/themen/kaufen-finanzieren/"
   },
@@ -350,6 +354,10 @@
   {
     "path": "starkregen-rueckstau-haus-schuetzen/index.html",
     "url": "/starkregen-rueckstau-haus-schuetzen/"
+  },
+  {
+    "path": "haus-leerstand-winter-eigentuemer/index.html",
+    "url": "/haus-leerstand-winter-eigentuemer/"
   },
   {
     "path": "blog/redaktion/index.html",

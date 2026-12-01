@@ -179,5 +179,35 @@
     "title": "Bundesamt für Bevölkerungsschutz und Katastrophenhilfe: Schutz suchen bei Hochwasser und Starkregen",
     "url": "https://www.bbk.bund.de/DE/Warnung-Vorsorge/Vorsorge/Schutz-suchen/schutz-suchen_node.html",
     "checkedAt": "2026-11-24"
+  },
+  "gdv_frost_2026": {
+    "title": "GDV / Die Versicherer: Wasserschäden bei Frost und Kälte vermeiden (23.11.2026)",
+    "url": "https://www.dieversicherer.de/versicherer/wohnen/news/wasserschaden-frost-winter-143902",
+    "checkedAt": "2026-12-01"
+  },
+  "bdew_frost_wasser": {
+    "title": "BDEW: Wasserleitungen in Haus und Garten vor Frost schützen",
+    "url": "https://www.bdew.de/presse/wasserleitungen-vor-frost-schuetzen-kaeltewelle/",
+    "checkedAt": "2026-12-01"
+  },
+  "dvgw_wiederinbetriebnahme": {
+    "title": "DVGW: Wiederinbetriebnahme von Trinkwasser-Installationen nach Betriebsunterbrechungen",
+    "url": "https://www.dvgw.de/leistungen/publikationen/publikationsliste/wiederinbetriebnahme-trinkwasser-installation",
+    "checkedAt": "2026-12-01"
+  },
+  "uba_heizen_lueften": {
+    "title": "Umweltbundesamt: Richtiges Heizen schützt das Klima und den Geldbeutel (aktualisiert 04.11.2026)",
+    "url": "https://www.umweltbundesamt.de/umwelttipps-fuer-den-alltag/richtiges-heizen-schuetzt-das-klima-den-geldbeutel",
+    "checkedAt": "2026-12-01"
+  },
+  "bdv_wohngebaeude_leerstand": {
+    "title": "Bund der Versicherten: Infoblatt Wohngebäudeversicherung – Gefahrerhöhung bei längerem Leerstand",
+    "url": "https://www.bundderversicherten.de/downloads/infoblaetter/hausrat-wohngebaeude-bau/bdv-infoblatt-wohngebaeudeversicherung.pdf",
+    "checkedAt": "2026-12-01"
+  },
+  "vkb_leerstand": {
+    "title": "Versicherungskammer Bayern: Wohngebäudeversicherung bei Leerstand – Erläuterungen zu den dort beschriebenen Bedingungen",
+    "url": "https://www.vkb.de/v/haus-wohnen/wohngebaeudeversicherung/bei-leerstand.html",
+    "checkedAt": "2026-12-01"
   }
 }
