@@ -32,6 +32,10 @@
     "url": "/blog/seite/8/"
   },
   {
+    "path": "blog/seite/9/index.html",
+    "url": "/blog/seite/9/"
+  },
+  {
     "path": "blog/themen/verkaufen-bewerten/index.html",
     "url": "/blog/themen/verkaufen-bewerten/"
   },
@@ -358,6 +362,10 @@
   {
     "path": "haus-leerstand-winter-eigentuemer/index.html",
     "url": "/haus-leerstand-winter-eigentuemer/"
+  },
+  {
+    "path": "baulasten-hauskauf-grundbuch-nrw/index.html",
+    "url": "/baulasten-hauskauf-grundbuch-nrw/"
   },
   {
     "path": "blog/redaktion/index.html",

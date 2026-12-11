@@ -209,5 +209,35 @@
     "title": "Versicherungskammer Bayern: Wohngebäudeversicherung bei Leerstand – Erläuterungen zu den dort beschriebenen Bedingungen",
     "url": "https://www.vkb.de/v/haus-wohnen/wohngebaeudeversicherung/bei-leerstand.html",
     "checkedAt": "2026-12-01"
+  },
+  "bauo_nrw85": {
+    "title": "Land NRW: BauO NRW 2018, § 85 – Baulasten und Baulastenverzeichnis",
+    "url": "https://recht.nrw.de/lrgv/gesetz/01092026-landesbauordnung-2018-bauo-nrw-2018/",
+    "checkedAt": "2026-12-11"
+  },
+  "bauportal_baulasten_wissen": {
+    "title": "Bauportal NRW: Wissenswertes zur Baulast in Nordrhein-Westfalen",
+    "url": "https://bauportal.nrw/wissenswertes-zur-baulast-nordrhein-westfalen",
+    "checkedAt": "2026-12-11"
+  },
+  "dorsten_baulastenauskunft": {
+    "title": "Stadt Dorsten: Baulasten und Auskunft aus dem Baulastenverzeichnis",
+    "url": "https://www.dorsten.de/rathaus-stadt/verwaltung/fachaemter/63-bauordnungsamt/baulasten",
+    "checkedAt": "2026-12-11"
+  },
+  "duesseldorf_baulasten_geo": {
+    "title": "Landeshauptstadt Düsseldorf: Baulastenanzeige im Geoportal",
+    "url": "https://www.duesseldorf.de/bauaufsichtsamt/baulastenauskunft",
+    "checkedAt": "2026-12-11"
+  },
+  "duesseldorf_baulasten_schrift": {
+    "title": "Landeshauptstadt Düsseldorf: Schriftliche Baulastenauskunft",
+    "url": "https://www.duesseldorf.de/bauaufsichtsamt/baulastenauskunft/baulastenauskunft-schriftlich",
+    "checkedAt": "2026-12-11"
+  },
+  "bauportal_baulasten_loeschung": {
+    "title": "Bauportal NRW: Antrag auf Eintragung oder Löschung von Baulasten",
+    "url": "https://bauportal.nrw/antraege/antrag-auf-eintragung-oder-loeschung-von-baulasten",
+    "checkedAt": "2026-12-11"
   }
 }
