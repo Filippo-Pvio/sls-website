@@ -1,3 +1,4 @@
+import {metaJson} from '../lib/meta-request.mjs';
 import {randomUUID} from 'node:crypto';
 import {allowedFormHost, securityStore, enforceRate} from '../lib/form-security.mjs';
 import {META_CONSENT_VERSION, META_TTL, readSession, readConsent, sessionCookie, consentKey} from '../lib/meta-conversions.mjs';
@@ -16,9 +17,9 @@ export default async function handler(req, res) {
       return res.status(200).json({ok:true, version:META_CONSENT_VERSION, revision:c?.revision || null, marketing:c?.marketing === true, matching:c?.matching === true});
     }
     if (!process.env.META_CONSENT_SECRET) return res.status(503).json({ok:false});
-    const b = req.body;
+    const b = await metaJson(req);
     if (!req.headers['content-type']?.startsWith('application/json') || !b || typeof b !== 'object' || Array.isArray(b)
-      || JSON.stringify(b).length > 400 || b.version !== META_CONSENT_VERSION || typeof b.marketing !== 'boolean'
+      || Object.keys(b).length !== 3 || b.version !== META_CONSENT_VERSION || typeof b.marketing !== 'boolean'
       || typeof b.matching !== 'boolean' || (b.matching && !b.marketing)) return res.status(400).json({ok:false});
     await enforceRate(store, 'meta-consent:' + String(req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'unknown'), 30, 900);
     const session = readSession(req) || randomUUID();

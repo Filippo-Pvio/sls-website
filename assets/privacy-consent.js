@@ -20,16 +20,17 @@
   }
   try { const value = JSON.parse(localStorage.getItem(KEY)); if (valid(value)) choice = value; else localStorage.removeItem(KEY); } catch { /* Start with no optional permissions. */ }
   const allowed = category => Boolean(choice?.[category] && valid(choice));
-  let metaRevision=null, metaSync=Promise.resolve(), metaSequence=0;
+  let metaRevision=null, metaStatus=0, metaSync=Promise.resolve(), metaSequence=0;
   function syncMeta(explicit=false) {
     const sequence=++metaSequence;
-    metaRevision=null;
+    metaRevision=null; metaStatus=0;
     const values={version:VERSION, marketing:allowed('marketing'), matching:MATCHING_AVAILABLE&&allowed('metaMatching')&&allowed('marketing')};
     metaSync=metaSync.catch(()=>{}).then(async()=>{
       if(!explicit&&!choice)return;
       try {
-        const r=await fetch('/api/meta-consent/',{method:explicit?'POST':'GET',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(4000),
+        const r=await fetch('/api/meta-consent/',{method:explicit?'POST':'GET',referrerPolicy:'origin',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(4000),
           ...(explicit?{headers:{'Content-Type':'application/json'},body:JSON.stringify(values)}:{})});
+        if(sequence===metaSequence)metaStatus=r.status;
         const data=await r.json();
         if(sequence===metaSequence&&r.ok&&data.version===VERSION&&data.marketing===true&&values.marketing&&allowed('marketing'))metaRevision=data.revision;
       } catch { /* No server-verified Meta completion; the requested form still works. */ }
@@ -131,7 +132,7 @@
     if (!choice && !/^\/(?:datenschutz|impressum|karriere\/datenschutz)\/?$/.test(location.pathname)) open();
   }
   window.SLSConsent = {allowed, mount, frame, prepare, open, version:VERSION,
-    metaReady:()=>metaSync, get metaRevision(){return metaRevision;},
+    metaReady:()=>metaSync, get metaStatus(){return metaStatus;}, get metaRevision(){return metaRevision;},
     session: {getItem(key){if(!allowed('comfort'))return null;try{return sessionStorage.getItem(key)}catch{return null}},setItem(key,value){if(allowed('comfort'))try{sessionStorage.setItem(key,value)}catch{}},removeItem(key){try{sessionStorage.removeItem(key)}catch{}}}
   };
   syncMeta();

@@ -1,3 +1,4 @@
+import {metaJson} from '../lib/meta-request.mjs';
 // Fixed examples for one protected Vercel deployment branch. No CRM or delivery code.
 import {allowedFormHost, securityStore, enforceRate} from '../lib/form-security.mjs';
 import {readConsent, confirmedMetaType, makeMetaReceipt, buildMetaEvent, META_DATASET} from '../lib/meta-conversions.mjs';
@@ -24,7 +25,7 @@ export default async function handler(req,res) {
       || ![env.VERCEL_URL,env.VERCEL_BRANCH_URL].includes(host) || !allowedFormHost(req)) return fail(404);
   if (req.method !== 'POST') { res.setHeader('Allow','POST'); return fail(405); }
   if (req.headers.origin !== 'https://' + host) return fail(403);
-  const input = req.body;
+  const input = await metaJson(req);
   if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '') || !input || typeof input !== 'object'
       || Object.keys(input).length !== 1 || !Object.hasOwn(input,'scenario')
       || !['confirmed','rejected'].includes(input.scenario)) return fail(400);

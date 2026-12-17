@@ -65,3 +65,21 @@ test('preview simulation requires a scoped host and explicit consent, never forw
     assert.deepEqual([...new Set(requests)],['https://store.invalid']);
   } finally { global.fetch = original; process.env = before; }
 });
+
+test('review posts retain their origin and parse the three Node request formats safely',async()=>{
+  const {metaJson} = await import('../lib/meta-request.mjs');
+  const {Readable} = await import('node:stream');
+  const headers={'content-type':'application/json; charset=utf-8'};
+  const data={scenario:'confirmed'}, raw=JSON.stringify(data);
+  for(const body of [data,raw,Buffer.from(raw)]) assert.deepEqual(await metaJson({headers,body}),data);
+  const input=Readable.from([raw.slice(0,6),raw.slice(6)]);
+  input.headers=headers;
+  assert.deepEqual(await metaJson(input),data);
+  for(const body of ['[1]','not-json',' '.repeat(401)+raw]) assert.equal(await metaJson({headers,body}),null);
+  const page=await readFile(new URL('./meta-review.html',import.meta.url),'utf8');
+  assert.match(page,/name="referrer" content="origin"/);
+  for(const file of ['./meta-review.js','../assets/privacy-consent.js']){
+    const source=await readFile(new URL(file,import.meta.url),'utf8');
+    assert.match(source,/referrerPolicy:'origin'/);
+  }
+});

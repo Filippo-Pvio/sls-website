@@ -32,7 +32,7 @@
     if (!window.SLSTracking?.enabled || window.SLSTracking.disabled) {
       status('Die lokale Ereignisprüfung ist auf dieser Adresse nicht aktiv.',true);
     } else if (ads && !consent.metaRevision) {
-      status('Der Server konnte die Werbefreigabe nicht bestätigen. Bitte prüfen Sie die Einwilligungseinstellungen.',true);
+      status('Der Server konnte die Werbefreigabe nicht bestätigen. Bitte die Auswahl erneut speichern. (' + (consent.metaStatus || 'Verbindung') + ')',true);
     } else busy(false);
   }
   function append(parent,tag,text) {
@@ -67,6 +67,7 @@
   }
   async function run(scenario) {
     const current = ++generation;
+    let step = 'Einwilligung';
     busy(true);
     results.replaceChildren();
     status('Acht Formularwege werden geprüft …');
@@ -76,9 +77,12 @@
       if (current !== generation || (ads && !revision)) throw Error();
       const headers = {'Content-Type':'application/json'};
       if (ads) headers['X-SLS-Meta-Consent'] = revision;
-      const response = await fetch('/api/meta-review/',{method:'POST',headers,body:JSON.stringify({scenario}),
+      step = 'Verbindung';
+      const response = await fetch('/api/meta-review/',{referrerPolicy:'origin',method:'POST',headers,body:JSON.stringify({scenario}),
         credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(10000)});
+      step = 'HTTP ' + response.status;
       const data = await response.json();
+      if (response.ok && ads !== data.authorized) step = 'Sitzung';
       if (current !== generation || revision !== consent.metaRevision || ads !== consent.allowed('marketing')) throw Error();
       if (!response.ok || !data.ok || data.pixel !== '1405430514770033' || ads !== data.authorized ||
           data.rows.length !== 8 || new Set(data.rows.map(row=>row.key)).size !== 8 ||
@@ -90,7 +94,7 @@
     } catch {
       if (current === generation) {
         results.replaceChildren();
-        status('Prüfung nicht möglich. Bitte prüfen Sie Ihre Verbindung und speichern Sie die Einwilligung erneut.',true);
+        status('Prüfung nicht möglich (' + step + '). Bitte prüfen Sie Ihre Verbindung und speichern Sie die Einwilligung erneut.',true);
       }
     } finally { if (current === generation) busy(false); }
   }
