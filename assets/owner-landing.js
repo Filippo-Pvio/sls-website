@@ -48,7 +48,7 @@
    completed=true;form.querySelectorAll('input,select,textarea').forEach(field=>field.disabled=true);
    message(body.method==='callback'?'Vielen Dank! Ihre Anfrage und Ihr Rückrufwunsch sind eingegangen. Unser Team prüft Ihr Anliegen und meldet sich telefonisch. Ihr Zeitwunsch ist noch kein bestätigter Termin.':'Vielen Dank! Ihre Anfrage ist eingegangen. Unser Team prüft Ihr Anliegen und meldet sich per E-Mail.','success');
    submit.textContent='Anfrage eingegangen';previous.hidden=true;retry.hidden=true;
-   window.dispatchEvent(new CustomEvent('sls:conversion',{detail:{event:'contact_request_success'}}));
+   window.dispatchEvent(new CustomEvent('sls:conversion',{detail:{event:'contact_request_success',...(result.meta?{meta:result.meta}:{})}}));
   }catch(error){message(error.message||'Ihre Anfrage konnte nicht bestätigt werden. Ihre Eingaben bleiben erhalten. Bitte kontaktieren Sie uns direkt.','error');submit.textContent=initialLabel;}
   finally{busy=false;form.removeAttribute('aria-busy');sync();status.focus();}
  });

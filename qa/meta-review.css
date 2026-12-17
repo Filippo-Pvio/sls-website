@@ -1,0 +1,29 @@
+@font-face{font-family:Raleway;src:url('/assets/fonts/Raleway-Variable.ttf');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Playfair Display';src:url('/assets/fonts/PlayfairDisplay-Variable.ttf');font-weight:400 900;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;color:#233f4d;background:#f7f8f6;font:16px/1.55 Raleway,Arial,sans-serif}
+header,main{width:min(1024px,91vw);margin:auto}
+header,.permissions,.controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:24px 0;border-bottom:1px solid #c5d3d9}
+header img{width:min(37vw,168px)}
+a,main .link{color:#31596e;text-decoration:underline;text-underline-offset:4px;font-weight:650;font-size:15px}
+main{padding:clamp(26px,5vw,58px) 0}
+.eyebrow{letter-spacing:.11em;text-transform:uppercase;font-size:12px;font-weight:750}
+h1{font:600 clamp(36px,5vw,56px)/1.12 'Playfair Display',Georgia,serif;color:#345b6e;margin:12px 0}
+.intro{max-width:760px;font-size:18px;margin:18px 0 30px}
+section{padding:clamp(16px,3vw,30px);border:1px solid #ccd9dc;border-radius:14px;background:white}
+section p,.note{max-width:850px;color:#425b67;font-size:15px}
+.permissions{font-weight:700}
+.controls{justify-content:flex-start;padding-top:6px}
+main button{border:1px solid #31596e;background:#fff;color:#31596e;font:700 15px/1.35 Raleway,Arial,sans-serif;cursor:pointer;padding:13px 20px;border-radius:28px}
+main button:disabled{opacity:.55;cursor:wait}
+#confirmed{background:#31596e;color:#fff}
+main .link{border:0;padding:4px 0;background:none}
+h2{font-size:21px;margin:30px 0 14px}
+#results{margin-bottom:28px}
+article{border-top:1px solid #c5d3d9;padding:16px 0;display:grid;grid-template-columns:1fr 1.9fr;gap:8px 18px;align-items:center}
+article div{display:grid;gap:4px;min-width:0}
+article span{font-size:14px;color:#186252;font-weight:650}
+code{font:13px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+.error,article .error{color:#9e3820}
+@media(max-width:780px){article{grid-template-columns:1fr}.controls button{width:100%}header a{font-size:13px}article code{font-size:12px}}

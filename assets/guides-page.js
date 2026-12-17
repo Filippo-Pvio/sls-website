@@ -104,7 +104,7 @@
    salutation.value = '';
    firstName.value = '';
    lastName.value = '';
-   window.dispatchEvent(new CustomEvent('sls:conversion',{detail:{event:'guide_request_success'}}));
+   window.dispatchEvent(new CustomEvent('sls:conversion',{detail:{event:'guide_request_success',...(data.meta?{meta:data.meta}:{})}}));
    privacyAcknowledged.checked = false;
    marketingConsent.checked = false;
    button.textContent = 'Anforderung aufgenommen';

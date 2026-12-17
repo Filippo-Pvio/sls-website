@@ -9,7 +9,11 @@ export async function formFetch(endpoint,options={}) {
   entry={token:data.securityToken,until:Date.now()+25*60*1000};tokens.set(path,entry);
  }
  const body=JSON.parse(options.body||'{}');
- const response=await fetch(path+'/',{...options,credentials:'same-origin',body:JSON.stringify({...body,securityToken:entry.token})});
+ // Failure to confirm advertising consent must never prevent the requested business action.
+ await window.SLSConsent?.metaReady?.();
+ const headers={...options.headers};
+ if(window.SLSConsent?.allowed('marketing')&&window.SLSConsent?.metaRevision)headers['X-SLS-Meta-Consent']=window.SLSConsent.metaRevision;
+ const response=await fetch(path+'/',{...options,headers,credentials:'same-origin',body:JSON.stringify({...body,securityToken:entry.token})});
  if(response.ok||response.status===400)tokens.delete(path);
  return response;
 }

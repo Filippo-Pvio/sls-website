@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../assets/sls-tracking.js',import.meta.url),'utf8');
 const consentSource=readFileSync(new URL('../assets/privacy-consent.js',import.meta.url),'utf8');
@@ -9,10 +10,10 @@ function harness(initial={},host='sls.de',page={}) {
  const document={title:page.title??'Kontakt | SLS Immobilienpartner',referrer:page.referrer||'',readyState:page.readyState,
   addEventListener:(n,fn)=>(documentListeners[n]??=[]).push(fn),head:{append:s=>scripts.push(s)},createElement:()=>({})};
  Object.defineProperty(document,'cookie',{get:()=> '_ga=x; _ga_TEST=y; _clck=c; _clsk=d; _fbp=e; _fbc=f; _gcl_aw=g; necessary=keep',set:v=>deleted.push(v)});
- const window={SLSConsent:{allowed:category=>choice[category]===true},addEventListener:(n,fn)=>(listeners[n]??=[]).push(fn)};
+ const window={SLSConsent:{allowed:category=>choice[category]===true,metaRevision:'synthetic-consent-revision'},addEventListener:(n,fn)=>(listeners[n]??=[]).push(fn)};
  const context={window,document,location:{hostname:host,origin:'https://'+host,pathname:'/kontakt/',search:'?email=private@example.com',hash:'#private',...page.location},Date,URL,URLSearchParams};
  vm.runInNewContext(source,context);
- return {window,scripts,deleted,ready:title=>{document.title=title;document.readyState='interactive';documentListeners.DOMContentLoaded?.forEach(f=>f());},run:()=>vm.runInNewContext(source,context),set:next=>{choice={...next};listeners['sls:consent-change'].forEach(f=>f({}));},convert:event=>listeners['sls:conversion'].forEach(f=>f({detail:{event,email:'private@example.com',propertyId:123}}))};
+ return {window,scripts,deleted,ready:title=>{document.title=title;document.readyState='interactive';documentListeners.DOMContentLoaded?.forEach(f=>f());},run:()=>vm.runInNewContext(source,context),set:next=>{choice={...next};listeners['sls:consent-change'].forEach(f=>f({}));},convert:(event,meta={event_id:randomUUID(),type:event,revision:'synthetic-consent-revision'})=>listeners['sls:conversion'].forEach(f=>f({detail:{event,meta,email:'private@example.com',propertyId:123}}))};
 }
 const events=h=>h.window.dataLayer.filter(x=>x.event);
 const lastState=h=>[...h.window.dataLayer].reverse().find(x=>x[0]==='consent')?.[2];
@@ -108,4 +109,16 @@ test('marketing-only, analytics-only and joint choices route all six outcomes in
   assert.equal(events(h).filter(e=>e.event.endsWith('_success')).length,p.analytics?6:0);
   assert.equal(events(h).filter(e=>e.event==='sls_marketing_conversion').length,p.marketing?6:0);
  }
+});
+
+test('Meta receipt cannot replay across consent revisions or repeat; GA4 stays free of Meta IDs',()=>{
+ const h=harness({analytics:true,marketing:true}),meta={event_id:randomUUID(),type:'contact_request_success',lead_type:'contact',revision:'synthetic-consent-revision'};
+ h.convert('contact_request_success',meta);h.convert('contact_request_success',meta);
+ h.convert('contact_request_success',{...meta,event_id:randomUUID(),revision:'stale'});h.convert('contact_request_success',null);
+ const e=events(h), marketing=e.filter(x=>x.event==='sls_marketing_conversion');
+ assert.equal(marketing.length,4);
+ assert.equal(marketing.filter(x=>x.sls_meta_event_id).length,1);
+ assert.ok(marketing.slice(1).every(x=>x.sls_meta_event_id===null&&x.sls_meta_lead_type===null));
+ assert.equal(e.find(x=>x.event==='sls_marketing_conversion').sls_meta_event_id,meta.event_id);
+ assert.ok(e.filter(x=>x.event==='contact_request_success').every(x=>!('sls_meta_event_id' in x)));
 });

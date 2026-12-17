@@ -14,6 +14,9 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');res.setHeader('X-Robots-Tag','noindex, nofollow');res.setHeader('Referrer-Policy','no-referrer');
  try{
   const host=String(req.headers?.host||'').toLowerCase();
+  if(process.env.VERCEL_ENV==='preview' && process.env.VERCEL_GIT_COMMIT_REF==='preview/sls-meta-capi-20261217' && req.method==='POST') {
+    return res.status(403).json({error:'In dieser Vorschau ist der Versand gesperrt. Bitte nutzen Sie /meta-pruefung/.'});
+  }
   if(!guideHostAllowed(host))throw new FormSecurityError(403,'Anfrage nicht erlaubt.');
   if(!['GET','POST'].includes(req.method)){res.setHeader('Allow','GET, POST');return res.status(405).json({error:'Methode nicht erlaubt.'});}
   const store=securityStore(),ip=String(req.headers['x-vercel-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0];

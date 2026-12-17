@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {handler as handler} from '../api/propstack-test-inquiry.js';
-for(const override of [undefined,'12345'])test(`production inquiry uses ${override?'configured':'verified SLS'} note category`,async()=>{
+for(const testMode of [true,false])for(const override of [undefined,'12345'])test(`production inquiry uses ${override?'configured':'verified SLS'} note category, testMode=${testMode}`,async()=>{
  const names=['VERCEL_ENV','PROPSTACK_API_KEY','PROPSTACK_PUBLIC_API_KEY','PROPSTACK_INQUIRY_API_KEY','PROPSTACK_INQUIRY_SOURCE_ID','PROPSTACK_WEBSITE_INQUIRY_NOTE_TYPE_ID'];
  const previous=names.map(n=>process.env[n]),before=global.fetch,writes=[];
  Object.assign(process.env,{VERCEL_ENV:'production',PROPSTACK_API_KEY:'legacy-fixture',PROPSTACK_PUBLIC_API_KEY:'public-fixture',PROPSTACK_INQUIRY_API_KEY:'inquiry-fixture',PROPSTACK_INQUIRY_SOURCE_ID:'42'});
@@ -21,7 +21,7 @@ for(const override of [undefined,'12345'])test(`production inquiry uses ${overri
  };
  const res={setHeader(){},status(code){this.code=code;return this},json(body){this.body=body;return this}};
  try{
-  await handler({method:'POST',headers:{host:'sls-website-eight.vercel.app','content-type':'application/json'},body:{testMode:true,propertyId:'17',firstName:'Anna',lastName:'Muster',email:'anna@example.org',phone:'123',privacy:true}},res);
+  await handler({method:'POST',headers:{host:'sls-website-eight.vercel.app','content-type':'application/json'},body:{testMode,propertyId:'17',firstName:'Anna',lastName:'Muster',email:'anna@example.org',phone:'123',privacy:true}},res);
   assert.equal(res.code,200);assert.equal(writes.length,1);
   assert.equal(writes[0].task.note_type_id,Number(override||739127));
   assert.equal(writes[0].task.client_source_id,42);

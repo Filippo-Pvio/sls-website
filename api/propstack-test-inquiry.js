@@ -177,7 +177,7 @@ return async function handler(req,res){
   if(!readKey||!writeKey)return res.status(503).json({error:'Propstack-Anfragezugang ist noch nicht verfügbar.'});
 
   const body=req.body||{};
-  if(body.testMode!==true)return res.status(400).json({error:'Testmodus fehlt.'});
+  if(typeof body.testMode!=='boolean')return res.status(400).json({error:'Anfragemodus fehlt.'});
 
   const id=String(body.propertyId||'');
   const firstName=text(body.firstName,100);
