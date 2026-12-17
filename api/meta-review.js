@@ -35,6 +35,7 @@ export default async function handler(req,res) {
   if (env.VERCEL_ENV !== 'preview' || env.VERCEL_GIT_COMMIT_REF !== 'preview/sls-meta-capi-20261217'
       || !/^sls-website-[a-z0-9-]+\.vercel\.app$/.test(host)
       || ![env.VERCEL_URL,env.VERCEL_BRANCH_URL].includes(host) || !allowedFormHost(req)) return fail(404);
+  res.setHeader('X-SLS-Review','handler');
   if (req.method !== 'POST') { res.setHeader('Allow','POST'); return fail(405); }
   if (req.headers.origin !== 'https://' + host) {
     res.setHeader('X-SLS-Review','origin');

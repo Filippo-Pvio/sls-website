@@ -6,6 +6,9 @@ import {META_CONSENT_VERSION, META_TTL, readSession, readConsent, sessionCookie,
 export default async function handler(req, res) {
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Robots-Tag','noindex, nofollow');
+  if (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'preview/sls-meta-capi-20261217') {
+    res.setHeader('X-SLS-Consent','handler');
+  }
   try {
     if (!allowedFormHost(req)) return res.status(403).json({ok:false});
     if (!['GET','POST'].includes(req.method)) { res.setHeader('Allow','GET, POST'); return res.status(405).json({ok:false}); }

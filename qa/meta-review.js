@@ -16,6 +16,32 @@
   const summary = get('summary'),results = get('results'), consent = window.SLSConsent;
   let generation = 0;
   let readOnly=false;
+  // Only fixed classifications. No URLs, response content, IDs or header values in the UI.
+  async function responseReason(response) {
+    const header = key => response.headers.get(key) || '';
+    const marker = header('x-sls-review');
+    const mime = header('content-type');
+    const flags = [
+      'HTTP ' + response.status,
+      marker==='origin' ? 'Herkunft' : marker==='handler' ? 'Prüfdienst' : 'ohne Dienstkennung',
+      header('x-vercel-id') ? 'Vercel' : 'ohne Vercel-Kennung',
+      mime.includes('json') ? 'JSON' : mime.includes('html') ? 'HTML' : 'Text',
+      response.redirected && 'Umleitung',
+      header('x-vercel-mitigated') && 'Schutzprüfung',
+      header('x-vercel-error') && 'Plattformfehler'
+    ];
+    const body = await response.text().catch(()=>'');
+    for (const [pattern,label] of [
+      [/vercel security checkpoint|challenge-platform/i,'Sicherheitsprüfung'],
+      [/authentication required|vercel authentication|sign in to vercel/i,'Anmeldung'],
+      [/anomaly_score_exceeded/i,'Anomalieschutz'],
+      [/origin|cross.site|csrf/i,'Herkunftshinweis'],
+      [/sperr|blocked|denied|forbidden/i,'Zugriff verweigert'],
+      [/in dieser vorschau ist der versand/i,'Formularsperre'],
+      [/proxy|policy|gateway/i,'Netzwerkhinweis']
+    ]) if(pattern.test(body)) flags.push(label);
+    return flags.filter(Boolean).join(' · ');
+  }
   function access(reason) {
     readOnly=Boolean(reason);
     get('access').textContent=readOnly ?
@@ -89,7 +115,7 @@
       await consent.metaReady();
       const ads = consent.allowed('marketing'), revision = consent.metaRevision;
       if (current !== generation) return;
-      if (readOnly) return demonstrate(scenario,ads);
+      if (readOnly && ads) return demonstrate(scenario,ads);
       if (ads && !revision) throw Error();
       const headers = {'Content-Type':'application/json'};
       if (ads) headers['X-SLS-Meta-Consent'] = revision;
@@ -97,13 +123,18 @@
       const response = await fetch('/api/meta-review/',{referrerPolicy:'origin',mode:'same-origin',method:'POST',headers,body:JSON.stringify({scenario}),
         credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(10000)});
       step = 'HTTP ' + response.status;
-      if (response.status===403 && response.headers.get('X-SLS-Review')==='origin') step+=' / Herkunft';
+      if (!response.ok) {
+        step = await responseReason(response);
+        throw Error();
+      }
+      step = 'Antwortformat';
       const data = await response.json();
       if (response.ok && ads !== data.authorized) step = 'Sitzung';
       if (current !== generation || revision !== consent.metaRevision || ads !== consent.allowed('marketing')) throw Error();
       if (!response.ok || !data.ok || data.pixel !== '1405430514770033' || ads !== data.authorized ||
           data.rows.length !== 8 || new Set(data.rows.map(row=>row.key)).size !== 8 ||
           data.rows.some(row=>!Object.hasOwn(forms,row.key))) throw Error();
+      access('');
       const confirmed = scenario === 'confirmed', expected = confirmed && ads, used = new Set();
       const passed = data.rows.filter(row=>check(row,confirmed,expected,used)).length;
       const mode = confirmed ? 'Bestätigt' : 'Abgelehnt';
@@ -111,6 +142,10 @@
     } catch {
       if (current === generation) {
         results.replaceChildren();
+        if (!['Verbindung'].includes(step) && !step.startsWith('HTTP 403 · ohne Dienstkennung')) {
+          get('access').textContent='Serverprüfung fehlgeschlagen · '+step;
+          return status('Kein Ergebnis. Bitte Einwilligung und Verbindung prüfen.',true);
+        }
         access(step);
         try { demonstrate(scenario,consent.allowed('marketing')); }
         catch { status('Prüfung nicht möglich. Bitte laden Sie die Seite neu.',true); }
