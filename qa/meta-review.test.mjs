@@ -83,3 +83,26 @@ test('review posts retain their origin and parse the three Node request formats 
     assert.match(source,/referrerPolicy:'origin'/);
   }
 });
+
+test('read-only examples exercise the bridge without any real site, identity, network or session',async()=>{
+  const {runInNewContext}=await import('node:vm');
+  const output=await mkdtemp(join(tmpdir(),'meta-vectors-'));
+  try{
+    await buildMetaReview({output,env:preview});
+    const sample=await readFile(join(output,'meta-pruefung/example.js'),'utf8');
+    assert.doesNotMatch(sample,/googletagmanager\.com|connect\.facebook|client_ip_address|user_agent|192\.0\.2\.1|__Host-|"user_data"/);
+    const window={};
+    runInNewContext(sample,{window,EventTarget,URL,URLSearchParams});
+    for(const ads of [true,false])for(const scenario of ['confirmed','rejected']){
+      const {target,rows}=window.slsReadOnlyExample(scenario,ads);
+      assert.equal(rows.length,8);
+      for(const row of rows)for(let i=0;i<2;i++){
+        target.dispatchEvent(new CustomEvent('sls:conversion',{detail:{event:row.meta?.type || 'contact_request_success',meta:row.meta}}));
+      }
+      const leads=target.dataLayer.filter(x=>x.sls_meta_event_id);
+      assert.equal(leads.length,ads&&scenario==='confirmed'?8:0);
+      leads.forEach((x,i)=>assert.equal(x.sls_meta_event_id,rows[i].server.id));
+      assert.equal(window.dataLayer,undefined);
+    }
+  }finally{await rm(output,{recursive:true,force:true});}
+});

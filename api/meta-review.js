@@ -14,6 +14,18 @@ const cases = [
   ['report','sales-check-report',{},{ok:true}]
 ];
 
+export function reviewCases(confirmed,authorized,consent){
+  return cases.map(([key,scope,body,success]) => {
+      // Never pass real headers, cookies or form data to the payload builder.
+      const mock = {body,headers:{'user-agent':'SLS synthetic review','x-vercel-forwarded-for':'192.0.2.1'}};
+      const type = confirmedMetaType(scope,mock,confirmed ? 200 : 422,confirmed ? success : {ok:false});
+      if (!type || !authorized) return {key};
+      const meta = makeMetaReceipt(type,consent,mock);
+      const event = buildMetaEvent(mock,meta,consent,{META_ADVANCED_MATCHING_ENABLED:'false'});
+      return {key,meta,server:{id:event.event_id,name:event.event_name,type:event.custom_data.lead_type,content:event.custom_data.content_name}};
+    });
+}
+
 export default async function handler(req,res) {
   res.setHeader('Cache-Control','private, no-store');
   res.setHeader('X-Robots-Tag','noindex, nofollow');
@@ -24,7 +36,10 @@ export default async function handler(req,res) {
       || !/^sls-website-[a-z0-9-]+\.vercel\.app$/.test(host)
       || ![env.VERCEL_URL,env.VERCEL_BRANCH_URL].includes(host) || !allowedFormHost(req)) return fail(404);
   if (req.method !== 'POST') { res.setHeader('Allow','POST'); return fail(405); }
-  if (req.headers.origin !== 'https://' + host) return fail(403);
+  if (req.headers.origin !== 'https://' + host) {
+    res.setHeader('X-SLS-Review','origin');
+    return fail(403);
+  }
   const input = await metaJson(req);
   if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '') || !input || typeof input !== 'object'
       || Object.keys(input).length !== 1 || !Object.hasOwn(input,'scenario')
@@ -36,15 +51,7 @@ export default async function handler(req,res) {
     const consent = await readConsent(req,store);
     const authorized = consent?.marketing === true && consent.revision === req.headers['x-sls-meta-consent'];
     const confirmed = input.scenario === 'confirmed';
-    const rows = cases.map(([key,scope,body,success]) => {
-      // Never pass real headers, cookies or form data to the payload builder.
-      const mock = {body,headers:{'user-agent':'SLS synthetic review','x-vercel-forwarded-for':'192.0.2.1'}};
-      const type = confirmedMetaType(scope,mock,confirmed ? 200 : 422,confirmed ? success : {ok:false});
-      if (!type || !authorized) return {key};
-      const meta = makeMetaReceipt(type,consent,mock);
-      const event = buildMetaEvent(mock,meta,consent,{META_ADVANCED_MATCHING_ENABLED:'false'});
-      return {key,meta,server:{id:event.event_id,name:event.event_name,type:event.custom_data.lead_type,content:event.custom_data.content_name}};
-    });
+    const rows = reviewCases(confirmed,authorized,consent);
     return res.status(200).json({ok:true,pixel:META_DATASET,authorized,rows});
   } catch (error) { return fail(error?.status === 429 ? 429 : 503); }
 }

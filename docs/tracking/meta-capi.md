@@ -1,6 +1,6 @@
 # SLS Meta Pixel und Conversions API
 
-Prüfstand 17.12.2026 auf Basis von main ff21f4e und dem lokalen Entwurf 24b3d1a vom 27.11.2026. Nur der Preview-Branch preview/sls-meta-capi-20261217 erzeugt /meta-pruefung/. Die Seite zeigt acht synthetische Fälle mit der echten Einwilligungslogik. Sie lädt weder GTM noch Meta. Fachliche Formularschreibvorgänge sind auf diesem Branch gesperrt. Der simulierte Server liefert ausschließlich reduzierte Ereignisse. Eine Annahme durch Meta ist damit nicht belegt.
+Prüfstand 17.12.2026 auf Basis von main ff21f4e und dem lokalen Entwurf 24b3d1a vom 27.11.2026. Nur der Preview-Branch preview/sls-meta-capi-20261217 erzeugt /meta-pruefung/. Die Seite zeigt acht synthetische Fälle mit der echten Einwilligungslogik. Wenn die Serverprüfung ausfällt, zeigt der getrennte Lesemodus nur feste, beim Build mit dem Servercode erzeugte Beispiele. Sie werden mit einer isolierten Kopie der Browserlogik geprüft. Dieser Modus bestätigt keine Serversitzung. Sie lädt weder GTM noch Meta. Fachliche Formularschreibvorgänge sind auf diesem Branch gesperrt. Der simulierte Server liefert ausschließlich reduzierte Ereignisse. Eine Annahme durch Meta ist damit nicht belegt.
 
 ## Ereignisvertrag
 

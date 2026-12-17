@@ -28,9 +28,9 @@
     metaSync=metaSync.catch(()=>{}).then(async()=>{
       if(!explicit&&!choice)return;
       try {
-        const r=await fetch('/api/meta-consent/',{method:explicit?'POST':'GET',referrerPolicy:'origin',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(4000),
+        const r=await fetch('/api/meta-consent/',{method:explicit?'POST':'GET',referrerPolicy:'origin',mode:'same-origin',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(4000),
           ...(explicit?{headers:{'Content-Type':'application/json'},body:JSON.stringify(values)}:{})});
-        if(sequence===metaSequence)metaStatus=r.status;
+        if(sequence===metaSequence)metaStatus=r.status===403&&r.headers?.get?.('X-SLS-Consent')==='origin'?'403 / Herkunft':r.status;
         const data=await r.json();
         if(sequence===metaSequence&&r.ok&&data.version===VERSION&&data.marketing===true&&values.marketing&&allowed('marketing'))metaRevision=data.revision;
       } catch { /* No server-verified Meta completion; the requested form still works. */ }

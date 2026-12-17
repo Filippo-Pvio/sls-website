@@ -15,6 +15,13 @@
   const buttons = [get('confirmed'),get('rejected')];
   const summary = get('summary'),results = get('results'), consent = window.SLSConsent;
   let generation = 0;
+  let readOnly=false;
+  function access(reason) {
+    readOnly=Boolean(reason);
+    get('access').textContent=readOnly ?
+      'Lesemodus · Serverprüfung nicht bestätigt ('+reason+'). Die Simulation verwendet vorbereitete Testfälle und prüft keine Serversitzung.' :
+      'Serverprüfung · Der Test verwendet die aktuelle Einwilligung und simuliert die Formularantworten.';
+  }
   function busy(value) { buttons.forEach(button => button.disabled = value); }
   function status(message,error=false) {
     summary.textContent = message;
@@ -31,9 +38,10 @@
     get('choice').textContent = 'Statistik ' + (stats ? 'an' : 'aus') + '  ·  Werbemessung ' + (ads ? 'an' : 'aus');
     if (!window.SLSTracking?.enabled || window.SLSTracking.disabled) {
       status('Die lokale Ereignisprüfung ist auf dieser Adresse nicht aktiv.',true);
-    } else if (ads && !consent.metaRevision) {
-      status('Der Server konnte die Werbefreigabe nicht bestätigen. Bitte die Auswahl erneut speichern. (' + (consent.metaStatus || 'Verbindung') + ')',true);
-    } else busy(false);
+    } else {
+      access((consent.metaStatus && consent.metaStatus!==200) || (ads && !consent.metaRevision) ? consent.metaStatus || 'Verbindung' : '');
+      busy(false);
+    }
   }
   function append(parent,tag,text) {
     const node = document.createElement(tag);
@@ -41,13 +49,13 @@
     parent.append(node);
     return node;
   }
-  function check(row,confirmed,expected,used) {
+  function check(row,confirmed,expected,used,target=window) {
     const [label,kind,event] = forms[row.key];
-    const start = window.dataLayer.length;
+    const start = target.dataLayer.length;
     if (confirmed) {
-      for (let i=0;i<2;i++) window.dispatchEvent(new CustomEvent('sls:conversion',{detail:{event,meta:row.meta}}));
+      for (let i=0;i<2;i++) target.dispatchEvent(new CustomEvent('sls:conversion',{detail:{event,meta:row.meta}}));
     }
-    const leads = window.dataLayer.slice(start).filter(x=>x.event==='sls_marketing_conversion' && x.sls_meta_event_id);
+    const leads = target.dataLayer.slice(start).filter(x=>x.event==='sls_marketing_conversion' && x.sls_meta_event_id);
     const browser = leads[0], server = row.server;
     const ok = expected
       ? leads.length === 1 && server?.name === 'Lead' && server.id === browser.sls_meta_event_id
@@ -65,6 +73,12 @@
     } else append(detail,'small',confirmed ? 'Werbefreigabe fehlt' : 'Anfrage abgelehnt');
     return ok;
   }
+  function demonstrate(scenario,ads) {
+    const {target,rows}=window.slsReadOnlyExample(scenario,ads);
+    const used=new Set(),confirmed=scenario==='confirmed';
+    const passed=rows.filter(row=>check(row,confirmed,ads && confirmed,used,target)).length;
+    status('Lesemodus · '+(confirmed?'Bestätigt':'Abgelehnt')+' · '+passed+' von 8 Prüfungen bestanden',passed!==8);
+  }
   async function run(scenario) {
     const current = ++generation;
     let step = 'Einwilligung';
@@ -74,13 +88,16 @@
     try {
       await consent.metaReady();
       const ads = consent.allowed('marketing'), revision = consent.metaRevision;
-      if (current !== generation || (ads && !revision)) throw Error();
+      if (current !== generation) return;
+      if (readOnly) return demonstrate(scenario,ads);
+      if (ads && !revision) throw Error();
       const headers = {'Content-Type':'application/json'};
       if (ads) headers['X-SLS-Meta-Consent'] = revision;
       step = 'Verbindung';
-      const response = await fetch('/api/meta-review/',{referrerPolicy:'origin',method:'POST',headers,body:JSON.stringify({scenario}),
+      const response = await fetch('/api/meta-review/',{referrerPolicy:'origin',mode:'same-origin',method:'POST',headers,body:JSON.stringify({scenario}),
         credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(10000)});
       step = 'HTTP ' + response.status;
+      if (response.status===403 && response.headers.get('X-SLS-Review')==='origin') step+=' / Herkunft';
       const data = await response.json();
       if (response.ok && ads !== data.authorized) step = 'Sitzung';
       if (current !== generation || revision !== consent.metaRevision || ads !== consent.allowed('marketing')) throw Error();
@@ -94,7 +111,9 @@
     } catch {
       if (current === generation) {
         results.replaceChildren();
-        status('Prüfung nicht möglich (' + step + '). Bitte prüfen Sie Ihre Verbindung und speichern Sie die Einwilligung erneut.',true);
+        access(step);
+        try { demonstrate(scenario,consent.allowed('marketing')); }
+        catch { status('Prüfung nicht möglich. Bitte laden Sie die Seite neu.',true); }
       }
     } finally { if (current === generation) busy(false); }
   }

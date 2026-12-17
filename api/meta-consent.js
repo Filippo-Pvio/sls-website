@@ -10,7 +10,10 @@ export default async function handler(req, res) {
     if (!allowedFormHost(req)) return res.status(403).json({ok:false});
     if (!['GET','POST'].includes(req.method)) { res.setHeader('Allow','GET, POST'); return res.status(405).json({ok:false}); }
     const host = String(req.headers.host).toLowerCase();
-    if (req.method === 'POST' && req.headers.origin !== `${host.startsWith('localhost') ? 'http' : 'https'}://${host}`) return res.status(403).json({ok:false});
+    if (req.method === 'POST' && req.headers.origin !== `${host.startsWith('localhost') ? 'http' : 'https'}://${host}`) {
+      res.setHeader('X-SLS-Consent','origin');
+      return res.status(403).json({ok:false});
+    }
     const store = securityStore();
     if (req.method === 'GET') {
       const c = await readConsent(req, store);
