@@ -239,5 +239,35 @@
     "title": "Bauportal NRW: Antrag auf Eintragung oder Löschung von Baulasten",
     "url": "https://bauportal.nrw/antraege/antrag-auf-eintragung-oder-loeschung-von-baulasten",
     "checkedAt": "2026-12-11"
+  },
+  "vr_zwischenfinanzierung": {
+    "title": "Volksbanken Raiffeisenbanken: Zwischenfinanzierung beim Hauskauf",
+    "url": "https://www.vr.de/privatkunden/themenwelten/wohnen-immobilien/bauen-kaufen/zwischenfinanzierung.html",
+    "checkedAt": "2026-12-17"
+  },
+  "vz_baukredit_abloesen": {
+    "title": "Verbraucherzentrale: Baufinanzierung vorzeitig ablösen",
+    "url": "https://www.verbraucherzentrale.de/wissen/geld-versicherungen/bau-und-immobilienfinanzierung/baufinanzierung-vorzeitig-abloesen-ohne-extrakosten-aus-dem-baukredit-12773",
+    "checkedAt": "2026-12-17"
+  },
+  "ing_objektwechsel": {
+    "title": "ING: Objektwechsel – Möglichkeiten und individuelle Voraussetzungen",
+    "url": "https://www.ing.de/hilfe/produkte/baufinanzierung/objektwechsel/",
+    "checkedAt": "2026-12-17"
+  },
+  "sparkasse_zwischenfinanzierung": {
+    "title": "Sparkassen-Immobilien: Zwischenfinanzierung und das Risiko eines geringeren Verkaufserlöses",
+    "url": "https://immobilien.sparkasse.de/kaufen/finanzieren/zwischenfinanzierung.html",
+    "checkedAt": "2026-12-17"
+  },
+  "bnotk_kaufpreisfaelligkeit": {
+    "title": "Bundesnotarkammer / Notar.de: Kaufpreisfälligkeit",
+    "url": "https://www.notar.de/themen/immobilien/kaufpreisfaelligkeit",
+    "checkedAt": "2026-12-17"
+  },
+  "notarkammer_koblenz_verkauf": {
+    "title": "Notarkammer Koblenz: Immobilienverkauf, Finanzierung und Schlüsselübergabe",
+    "url": "https://www.notarkammer-koblenz.de/ihr-thema/immobilien-verkauf/",
+    "checkedAt": "2026-12-17"
   }
 }
