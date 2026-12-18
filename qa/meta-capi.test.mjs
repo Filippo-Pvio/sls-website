@@ -52,7 +52,7 @@ const cases=[
   ['propstack-contact-request',{topic:'buyerfinder'},{ok:true},'buyerfinder_request_success'],
   ['propstack-guide-request',{}, {ok:true,status:'recorded'},'guide_request_success'],
   ['propstack-search-profile',{}, {ok:true,duplicate:false},'search_profile_success'],
-  ['propstack-test-inquiry',{testMode:false},{ok:true,portalInquiryTriggered:true},'property_inquiry_success'],
+  ['propstack-test-inquiry',{testMode:false},{ok:true,status:'received',testMode:false,portalInquiryTriggered:true,activityVerified:true},'property_inquiry_success'],
   ['sales-check-report',{}, {ok:true},'sales_report_success']
 ];
 test('all eight confirmed form paths pass the protected handler; browser and server share a random ID; retry does not recount',()=>fixture(async f=>{
@@ -105,7 +105,7 @@ test('failed network retry retains exact event ID; disabled sender never calls M
   delete process.env.META_CAPI_ENABLED;assert.equal((await deliverMeta(f.req(),a.body.meta,f.store)).status,'disabled');assert.equal(f.sent.length,2);
 }));
 test('non-completions, duplicates, email challenge, test inquiry and careers are excluded',()=>{
-  for(const [scope,input,output] of [['propstack-guide-request',{}, {ok:true,status:'recorded',duplicate:true}],['sales-check-report',{}, {ok:true,status:'email_confirmation_required'}],['propstack-guide-request',{}, {ok:true,status:'review_required'}],['propstack-search-profile',{}, {ok:true,duplicate:true}],['sales-check-report',{}, {status:'email_confirmation_required'}],['propstack-test-inquiry',{testMode:true},{ok:true,portalInquiryTriggered:true}],['career-application',{}, {ok:true}]])assert.equal(confirmedMetaType(scope,{body:input},200,output),null);
+  for(const [scope,input,output] of [['propstack-guide-request',{}, {ok:true,status:'recorded',duplicate:true}],['sales-check-report',{}, {ok:true,status:'email_confirmation_required'}],['propstack-guide-request',{}, {ok:true,status:'review_required'}],['propstack-search-profile',{}, {ok:true,duplicate:true}],['sales-check-report',{}, {status:'email_confirmation_required'}],['propstack-test-inquiry',{testMode:true},{ok:true,status:'received',testMode:false,portalInquiryTriggered:true,activityVerified:true}],['career-application',{}, {ok:true}]])assert.equal(confirmedMetaType(scope,{body:input},200,output),null);
   for(const [scope,input,output] of cases){assert.equal(confirmedMetaType(scope,{body:input},502,output),null);assert.equal(confirmedMetaType(scope,{body:input},200,{ok:false}),null);}
 });
 test('matching requires separate server switch AND consent; only selected email and international phone are hashed',()=>fixture(async f=>{
@@ -174,9 +174,22 @@ test('GTM migrates the existing Meta tags to the owned pixel; unchanged GA4 and 
   const window={__slsMetaPixel:META_DATASET,location:{href:'https://sls.de/kontakt/'},
     SLSConsent:{allowed:category=>category==='marketing',metaReady:()=>Promise.resolve(),metaRevision:randomUUID()},
     fbq:(...args)=>calls.push(args)};
+  window.__slsMetaGate={consent:window.SLSConsent,whenReady:(revision,deliver)=>{
+    assert.equal(revision,window.SLSConsent.metaRevision);deliver(window.fbq);
+  }};
   vm.runInNewContext(html.replace(/<\/?script>/g,'').replace('{{SLS Relaunch | Meta Event ID}}',id)
     .replace('{{SLS Relaunch | Meta Lead Type}}','contact')
     .replace('{{SLS Relaunch | Conversion Name}}','contact_request_success'),{window,document:{referrer:''},URL});
   assert.equal(calls.length,1);assert.equal(calls[0][1],META_DATASET);assert.equal(calls[0][2],'Lead');assert.equal(calls[0][4].eventID,id);
   assert.throws(()=>prepareMetaCapiContainer(draft));
+});
+
+test('object inquiry needs the server-confirmed live receipt and verified activity',()=>{
+  const scope='propstack-test-inquiry',req={body:{testMode:false}};
+  const confirmed={ok:true,status:'received',testMode:false,portalInquiryTriggered:true,activityVerified:true};
+  assert.equal(confirmedMetaType(scope,req,200,confirmed),'property_inquiry_success');
+  for(const patch of [{status:'simulated'},{testMode:true},{activityVerified:false},{portalInquiryTriggered:false},{status:undefined}])
+    assert.equal(confirmedMetaType(scope,req,200,{...confirmed,...patch}),null);
+  assert.equal(confirmedMetaType(scope,req,200,{ok:true,portalInquiryTriggered:true}),null);
+  assert.equal(confirmedMetaType(scope,req,202,confirmed),null);
 });

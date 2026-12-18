@@ -10,7 +10,7 @@ const cases = [
   ['buyer','propstack-contact-request',{topic:'buyerfinder'},{ok:true}],
   ['guide','propstack-guide-request',{},{ok:true,status:'recorded'}],
   ['search','propstack-search-profile',{},{ok:true,duplicate:false}],
-  ['property','propstack-test-inquiry',{testMode:false},{ok:true,portalInquiryTriggered:true}],
+  ['property','propstack-test-inquiry',{testMode:false},{ok:true,status:'received',testMode:false,portalInquiryTriggered:true,activityVerified:true}],
   ['report','sales-check-report',{},{ok:true}]
 ];
 

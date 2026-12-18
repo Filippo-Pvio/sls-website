@@ -1,8 +1,10 @@
+import {verifyInquiryActivity} from '../lib/propstack-inquiry-verification.mjs';
+import {inquiryMode,confirmedInquiry} from '../lib/property-inquiry.mjs';
 import {parseOwnerAddress} from '../lib/owner-address.mjs';
 import {createWebsiteOwnerServiceFlow} from '../lib/owner-service.mjs';
 import {ownerInquiryOrigin} from '../lib/owner-origin.mjs';
 import {logOperationalFailure} from '../lib/operational-log.mjs';
-import {withFormSecurity} from '../lib/form-security.mjs';
+import {withFormSecurity,allowedFormHost} from '../lib/form-security.mjs';
 import {scopedPropstackKey} from '../lib/propstack-access.mjs';
 const text=(value,max=150)=>typeof value==='string'?value.trim().slice(0,max):'';
 const normalise=value=>String(value||'').trim().toLocaleLowerCase('de-DE');
@@ -14,6 +16,7 @@ async function propstack(path,key,options={}){
   try{
     const response=await fetch(`https://api.propstack.de/v1/${path}`,{
       ...options,
+      redirect:'error',
       headers:{'X-API-KEY':key,...options.headers},
       signal:controller.signal
     });
@@ -21,11 +24,6 @@ async function propstack(path,key,options={}){
     if(!response.ok)throw new Error(`Propstack ${path.split('?')[0].replace(/\/\d+/g,'/:id')} returned ${response.status}`);
     return data;
   }finally{clearTimeout(timer)}
-}
-
-function isPreviewRequest(req){
-  const host=String(req.headers?.host||'').toLowerCase();
-  return ['sls-website-eight.vercel.app','sls.de','www.sls.de'].includes(host)||(process.env.VERCEL_ENV==='preview'&&/^[a-z0-9-]+\.vercel\.app$/.test(host))||(process.env.NODE_ENV!=='production'&&/^localhost(?::\d+)?$/.test(host));
 }
 
 async function publicStatusId(key){
@@ -65,7 +63,7 @@ async function resolveInquirySource(key){
       const result=await propstack(endpoint,key);
       const sources=Array.isArray(result)?result:Array.isArray(result.data)?result.data:[];
       const found=sources.find(source=>preferred.includes(normalise(source?.name)));
-      if(found&&Number.isSafeInteger(Number(found.id)))return Number(found.id);
+      if(found&&positiveId(found.id))return Number(found.id);
     }catch(error){
       logOperationalFailure('inquiry_source_lookup_failed',error,'warn');
     }
@@ -123,9 +121,9 @@ async function resolveWebsiteInquiryNoteType(key){
   const configured=Number(process.env.PROPSTACK_WEBSITE_INQUIRY_NOTE_TYPE_ID);
   if(Number.isSafeInteger(configured)&&configured>0)return configured;
 
-  // Verified SLS account category, shared by the preview and production API key.
+  // Verified SLS account category. Only the live path can reach this lookup.
   // An explicit environment value overrides this when using another account.
-  if(['preview','production'].includes(process.env.VERCEL_ENV))return 739127;
+  if(process.env.VERCEL_ENV==='production')return 739127;
 
   for(const endpoint of ['activity_types','note_types']){
     try{
@@ -163,21 +161,22 @@ async function waitForDeal(key,clientId,propertyId,attempts=4){
   return null;
 }
 
-export function createInquiryHandler({ownerFlow=null}={}) {
-return async function handler(req,res){
-  res.setHeader('Cache-Control','no-store');
-  res.setHeader('X-Robots-Tag','noindex, nofollow');
-  if(req.method!=='POST')return res.status(405).json({error:'Methode nicht erlaubt'});
-  if(!isPreviewRequest(req))return res.status(403).json({error:'Testanfragen sind nur im geschützten Preview möglich.'});
+function inspectInquiry(req) {
+  const reject=(status,error,code)=>({status,body:{error,...(code?{code}:{})}});
+  if(!allowedFormHost(req))return reject(403,'Anfrage nicht erlaubt.');
   if(!req.headers?.['content-type']?.startsWith('application/json')||Number(req.headers?.['content-length']||0)>5000)
-    return res.status(400).json({error:'Ungültige Anfrage.'});
-
-  const readKey=process.env.PROPSTACK_PUBLIC_API_KEY||process.env.PROPSTACK_API_KEY;
-  const writeKey=scopedPropstackKey('PROPSTACK_INQUIRY_API_KEY');
-  if(!readKey||!writeKey)return res.status(503).json({error:'Propstack-Anfragezugang ist noch nicht verfügbar.'});
-
+    return reject(400,'Ungültige Anfrage.');
+  const mode=inquiryMode();
+  if(mode==='live' && /^localhost(?::|$)/i.test(req.headers.host))return reject(403,'Anfrage nicht erlaubt.');
+  if(mode==='disabled')return reject(503,'Der Anfrageversand ist derzeit nicht verfügbar.');
   const body=req.body||{};
-  if(typeof body.testMode!=='boolean')return res.status(400).json({error:'Anfragemodus fehlt.'});
+  if(typeof body.testMode!=='boolean')return reject(400,'Anfragemodus fehlt.');
+  // Older pages unconditionally claimed email delivery for every 2xx response.
+  // This is a response-format check only; it cannot authorize a live write.
+  if(req.headers['x-sls-inquiry-version']!=='2')
+    return reject(409,'Das Anfrageformular wurde aktualisiert. Bitte laden Sie die Objektseite neu.','INQUIRY_VERSION_CHANGED');
+  if(body.testMode!==(mode==='test'))
+    return reject(409,'Der Anfragemodus hat sich geändert. Bitte laden Sie die Objektseite neu.','INQUIRY_MODE_CHANGED');
 
   const id=String(body.propertyId||'');
   const firstName=text(body.firstName,100);
@@ -185,16 +184,37 @@ return async function handler(req,res){
   const email=text(body.email,254);
   const phone=text(body.phone,60);
   const ownerInterest=body.ownerInterest===true;
-  let ownerAddress=null;
-  try{ownerAddress=parseOwnerAddress(body)}catch(error){return res.status(400).json({error:error.message,code:'OWNER_ADDRESS_REQUIRED'})}
+  let ownerAddress;
+  try{ownerAddress=parseOwnerAddress(body)}catch(error){return reject(400,error.message,'OWNER_ADDRESS_REQUIRED')}
+  if(!/^[1-9]\d*$/.test(id)||!Number.isSafeInteger(Number(id))||!firstName||!lastName||!/^\S+@\S+\.\S+$/.test(email)||!phone||body.privacy!==true)
+    return reject(400,'Bitte alle Pflichtfelder und die Datenschutzeinwilligung prüfen.');
+  // Validation only: never prepare an owner request, contact Propstack, read a
+  // live receipt, or let a simulated submission occupy a real request's key.
+  if(mode==='test')return {status:200,body:{ok:true,status:'simulated',testMode:true,portalInquiryTriggered:false}};
+  return {fields:{id,firstName,lastName,email,phone,ownerInterest,ownerAddress}};
+}
+
+const positiveId=value=>{
+  if(typeof value!=='number' && !(typeof value==='string' && /^[1-9]\d*$/.test(value)))return null;
+  const id=Number(value);
+  return Number.isSafeInteger(id)&&id>0?id:null;
+};
+
+export function createInquiryHandler({ownerFlow=null}={}) {
+return async function handler(req,res){
+  res.setHeader('Cache-Control','no-store');
+  res.setHeader('X-Robots-Tag','noindex, nofollow');
+  if(req.method!=='POST')return res.status(405).json({error:'Methode nicht erlaubt'});
+  const check=inspectInquiry(req);
+  if(check.status)return res.status(check.status).json(check.body);
+  const {id,firstName,lastName,email,phone,ownerInterest,ownerAddress}=check.fields;
+  const readKey=process.env.PROPSTACK_PUBLIC_API_KEY||process.env.PROPSTACK_API_KEY;
+  const writeKey=scopedPropstackKey('PROPSTACK_INQUIRY_API_KEY');
   if(ownerInterest){
     // Owner transport is released separately; buyer-only requests never need it.
     if(!ownerFlow)return res.status(503).json({error:'Die zusätzliche Bewertungsanfrage ist noch nicht freigeschaltet. Bitte kontaktieren Sie SLS direkt oder senden Sie nur die Kaufanfrage.',code:'OWNER_FLOW_NOT_RELEASED'});
     try{await ownerFlow.prepare()}catch{return res.status(503).json({error:'Die zusätzliche Bewertungsanfrage ist noch nicht verfügbar. Bitte kontaktieren Sie SLS direkt.',code:'OWNER_FLOW_NOT_RELEASED'})}
   }
-  if(!/^\d+$/.test(id)||!firstName||!lastName||!/^\S+@\S+\.\S+$/.test(email)||!phone||body.privacy!==true)
-    return res.status(400).json({error:'Bitte alle Pflichtfelder und die Datenschutzeinwilligung prüfen.'});
-
   try{
     const statusId=await publicStatusId(readKey);
     const unit=await publicUnit(id,readKey,statusId);
@@ -263,7 +283,11 @@ return async function handler(req,res){
       body:JSON.stringify(inquiryPayload)
     });
 
-    const inquiryId=Number(inquiry?.activity_id||inquiry?.id);
+    // A successful POST alone does not establish that the website activity exists.
+    // Never re-post the task or trigger our own email if Propstack is inconclusive.
+    const keys=await verifyInquiryActivity(inquiry,{contactId,propertyId:id,sourceId,noteTypeId},
+      path=>propstack(path,writeKey,{method:'GET'}));
+    if(!keys)throw new Error('Unconfirmed inquiry activity');
 
     let ownerInquiryStatus=null;
     if(ownerInterest){
@@ -274,20 +298,6 @@ return async function handler(req,res){
       }catch{
         ownerInquiryStatus='review_required';
         logOperationalFailure('owner_inquiry_needs_review',new Error('Owner flow incomplete'));
-      }
-    }
-
-    let activityVerified=false;
-    let activitySourceId=null;
-    let activityType=null;
-    if(Number.isSafeInteger(inquiryId)&&inquiryId>0){
-      try{
-        const activity=await propstack(`activities/${inquiryId}`,writeKey);
-        activitySourceId=Number(activity?.source_id||activity?.client_source_id||activity?.task?.client_source_id)||null;
-        activityType=activity?.activatable_type||activity?.type||activity?.task?.activatable_type||null;
-        activityVerified=activitySourceId===sourceId;
-      }catch(error){
-        logOperationalFailure('inquiry_activity_verification_failed',error,'warn');
       }
     }
 
@@ -302,16 +312,19 @@ return async function handler(req,res){
     }
     return res.status(200).json({
       ok:true,
+      status:'received',
+      testMode:false,
       portalInquiryTriggered:true,
       contactId,
-      inquiryId:Number.isSafeInteger(inquiryId)&&inquiryId>0?inquiryId:null,
+      inquiryId:keys.activityId,
       ownerInterest,
       ownerInquiryStatus,
       sourceId,
       noteTypeId,
-      activityVerified,
-      activitySourceId,
-      activityType,
+      activityVerified:true,
+      taskVerified:true,
+      activitySourceId:sourceId,
+      activityType:'Task',
       reference:reference||null,
       contactReused:contactResolution.reused===true,
       hadDealBefore,
@@ -322,10 +335,23 @@ return async function handler(req,res){
     });
   }catch(error){
     logOperationalFailure('property_inquiry_failed',error);
-    return res.status(502).json({error:'Die Website-Anfrage konnte nicht vollständig an Propstack übergeben werden.'});
+    return res.status(502).json({ok:false,status:'review_required',portalInquiryTriggered:false,
+      error:'Der Eingang Ihrer Anfrage konnte nicht bestätigt werden. Bitte senden Sie sie nicht erneut und kontaktieren Sie SLS.'});
   }
 }
 
 }
 export const handler=createInquiryHandler({ownerFlow:createWebsiteOwnerServiceFlow()});
-export default withFormSecurity('propstack-test-inquiry',handler,{});
+export function secureInquiry(inquiryHandler) {
+  return withFormSecurity('propstack-test-inquiry',inquiryHandler,{submissionPolicy:{
+    // Validate before looking up any previous receipt, including Meta payloads.
+    beforeClaim:inspectInquiry,
+    // Only the canonical false value can reach the live claim. Older versions
+    // also wrote CRM tasks with true. Reserve/check that alias in the same claim.
+    legacyPayload:body=>({...body,testMode:true}),
+    // Even a cached 200 from before the task/activity cross-check can be
+    // ambiguous. Keep the reservation but do not replay its receipt or Meta ID.
+    allowReplay:(status,body)=>confirmedInquiry(status,body)&&body.taskVerified===true
+  }});
+}
+export default secureInquiry(handler);

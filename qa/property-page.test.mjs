@@ -64,12 +64,18 @@ test('HTML and JSON escape markup and preserve literal replacement strings',()=>
   assert.match(html,/&lt;\/script&gt;/);
 });
 
-test('production detail enables the inquiry form with configured Propstack access',async()=>{
-  const before=process.env.VERCEL_ENV;
-  try{
-    process.env.VERCEL_ENV='production';
-    const res=await request('active');
-    const payload=JSON.parse(res.body.match(/id="pp-server-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
-    assert.equal(payload.property.inquiryEnabled,true);
-  }finally{if(before===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=before}
+for(const [environment,key,mode,enabled,isTest] of [
+  ['production',true,undefined,true,false],['production',false,undefined,false,true],
+  ['production',true,'test',true,true],['production',true,'typo',false,true],
+  ['preview',true,'live',true,true],['development',false,undefined,true,true]
+])test(`inquiry mode on ${environment} with dedicated access=${key} and override=${mode}`,async t=>{
+  const original=process.env;
+  process.env={VERCEL_ENV:environment};
+  t.after(()=>{process.env=original});
+  if(key)process.env.PROPSTACK_INQUIRY_API_KEY='fixture-only';
+  if(mode)process.env.PROPSTACK_INQUIRY_MODE=mode;
+  const res=await request('active');
+  const payload=JSON.parse(res.body.match(/id="pp-server-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+  assert.equal(payload.property.inquiryEnabled,enabled);
+  assert.equal(payload.property.inquiryTestMode,isTest);
 });

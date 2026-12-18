@@ -3,7 +3,7 @@ import {buildingKey} from '../lib/owner-inquiry.mjs';
 // Synthetic, in-memory CRM. This module has no outbound transport or credentials.
 export const testPolicy={reviewed:true,statusId:90001,stageId:90002,pipelineId:90003,contactStatus:null,storageReason:null,removesContactTags:false,followUpTasks:1,privateObject:true};
 export const testAddress={street:'Musterstraße',houseNumber:'12',zip:'45127',city:'Essen',country:'DEU',type:'HOUSE',unit:''};
-export const testBody={testMode:true,propertyId:'17',firstName:'Anna',lastName:'Muster',email:'anna@example.org',phone:'0123456789',privacy:true,ownerInterest:true,ownerStreet:'Musterstraße',ownerHouseNumber:'12',ownerZip:'45127',ownerCity:'Essen',ownerType:'HOUSE'};
+export const testBody={testMode:false,propertyId:'17',firstName:'Anna',lastName:'Muster',email:'anna@example.org',phone:'0123456789',privacy:true,ownerInterest:true,ownerStreet:'Musterstraße',ownerHouseNumber:'12',ownerZip:'45127',ownerCity:'Essen',ownerType:'HOUSE'};
 
 export function fixture({properties=[],deals=[],failAt}={}) {
   const state={properties:structuredClone(properties),deals:structuredClone(deals),tasks:[],writes:[],journal:new Map(),contact:{id:123,status:'Käufer',storageReason:'Maklervertrag 5 Jahre'},buyer:{id:17,status:'Vermarktung'},buyerDeal:{id:99,phase:'Rechtsformular bestätigt Verkauf'}};
@@ -48,8 +48,8 @@ export function fixture({properties=[],deals=[],failAt}={}) {
     else if(path==='tasks'&&options.method==='POST'){
       const payload=JSON.parse(options.body);
       if(payload.task.note_type_id!==739127)throw Error('Unexpected note automation');
-      state.writes.push(payload);data={id:456};
-    }else if(path==='activities/456')data={id:456,source_id:42};
+      state.writes.push(payload);data={id:321,activity_id:456};
+    }else if(path==='activities/456')data={id:456,activatable_type:'Task',activatable:{id:321,client_source_id:42}};
     else throw Error('Unexpected fixture request');
     return {ok:true,json:async()=>data};
   };
