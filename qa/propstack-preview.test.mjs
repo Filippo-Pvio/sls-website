@@ -87,8 +87,8 @@ test('Anfrageversand bleibt ohne Schreibkonfiguration gesperrt',async()=>{
   finally {if(previous===undefined) delete process.env.PROPSTACK_INQUIRY_ENABLED;else process.env.PROPSTACK_INQUIRY_ENABLED=previous}
 });
 test('Immobilienanfrage verweigert fehlenden Testmodus vor allen CRM-Zugriffen',async()=>{
- const names=['PROPSTACK_API_KEY','PROPSTACK_INQUIRY_API_KEY'],before=names.map(n=>process.env[n]),oldFetch=fetch;let calls=0;
- Object.assign(process.env,{PROPSTACK_API_KEY:'synthetic-read',PROPSTACK_INQUIRY_API_KEY:'synthetic-write'});global.fetch=async()=>{calls++;throw Error('Unexpected CRM access');};
+ const names=['PROPSTACK_API_KEY','PROPSTACK_INQUIRY_API_KEY','VERCEL_ENV','PROPSTACK_INQUIRY_MODE'],before=names.map(n=>process.env[n]),oldFetch=fetch;let calls=0;
+ Object.assign(process.env,{VERCEL_ENV:'production',PROPSTACK_INQUIRY_MODE:'live',PROPSTACK_API_KEY:'synthetic-read',PROPSTACK_INQUIRY_API_KEY:'synthetic-write'});global.fetch=async()=>{calls++;throw Error('Unexpected CRM access');};
  const res={setHeader(){},status(code){this.code=code;return this},json(data){this.data=data;return this}};
  try{await inquiryHandler({method:'POST',headers:{host:'sls-website-eight.vercel.app','content-type':'application/json'},body:{propertyId:'17',firstName:'Anna',lastName:'Muster',email:'anna@example.org',phone:'+49 123',privacy:true}},res);assert.equal(res.code,400);assert.equal(calls,0);}
  finally{global.fetch=oldFetch;names.forEach((n,i)=>before[i]===undefined?delete process.env[n]:process.env[n]=before[i]);}

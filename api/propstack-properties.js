@@ -1,3 +1,4 @@
+import {inquiryMode} from '../lib/property-inquiry.mjs';
 import {readPublicPropstack,withPublicReadBudget} from '../lib/public-propstack-read.mjs';
 import {logOperationalFailure} from '../lib/operational-log.mjs';
 import {propertyCard,queryProperties,cachedCatalog,propertyFilters} from '../lib/property-catalog.mjs';
@@ -218,8 +219,9 @@ async function detailResponse(id,key,status,res){
         if(publicDetail[field]==null)publicDetail[field]=publicListing[field];
       }
       publicDetail.objectFacts=publicPropertyFacts(combined,publicDetail);
-      publicDetail.inquiryEnabled=['preview','production'].includes(process.env.VERCEL_ENV)&&Boolean(process.env.PROPSTACK_INQUIRY_API_KEY||process.env.PROPSTACK_API_KEY);
-      publicDetail.inquiryTestMode=publicDetail.inquiryEnabled;
+      const mode=inquiryMode();
+      publicDetail.inquiryEnabled=mode!=='disabled';
+      publicDetail.inquiryTestMode=mode!=='live';
 
       return res.status(200).json({items:[publicDetail]});
 

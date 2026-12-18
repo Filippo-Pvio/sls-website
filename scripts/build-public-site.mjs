@@ -31,3 +31,5 @@ for(const route of routes.rewrites||[])if(/^\/api\/(?:catalog-page|city-page)(?:
 
 const {buildTrackingQa}=await import('./build-tracking-qa.mjs');
 await buildTrackingQa({root,output});
+const {buildMetaReview}=await import('./build-meta-review.mjs');
+await buildMetaReview({output});

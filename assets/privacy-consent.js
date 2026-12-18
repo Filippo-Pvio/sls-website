@@ -1,13 +1,16 @@
 (() => {
   'use strict';
-  const VERSION = '2026-11-03.agency.1', KEY = 'sls-privacy-choice-v1', LIFETIME = 180 * 86400000;
+  const VERSION = '2026-11-27.meta-capi.1', KEY = 'sls-privacy-choice-v1', LIFETIME = 180 * 86400000;
+  // Separate preparation gate: enable only with reviewed matching text and separate release.
+  const MATCHING_AVAILABLE = false;
   const categories = {
     media: ['Videos und externe Medien', 'Instagram und YouTube, virtuelle Rundgänge sowie Bewertungsanzeigen von ImmoScout24 und Immowelt. Anbieter erhalten Verbindungsdaten und können Cookies oder ähnliche Techniken einsetzen. Verarbeitung außerhalb der EU ist möglich.'],
     maps: ['Karten', 'Google Maps und OpenStreetMap zeigen Standorte und ungefähre Objektlagen. Dabei erhalten die Anbieter Ihre IP-Adresse und weitere Verbindungsdaten; Google kann zusätzliche Speicher- und Trackingtechniken verwenden.'],
     tools: ['Bewertungs- und Finanzierungsrechner', 'PriceHubble und Justhome stellen Rechner bereit. Verbindungsdaten und Ihre dort eingegebenen Angaben werden von diesen Anbietern verarbeitet; zusätzliche Speichertechniken und Verarbeitung außerhalb der EU sind möglich.'],
     analytics: ['Statistik', 'Pseudonyme Nutzungsstatistiken und bestätigte Formularabschlüsse mit Google Analytics 4 über Google Tag Manager. Google erhält Verbindungs- und Nutzungsdaten und setzt Statistik-Cookies. Der bestehende Google-Tag ist auch mit Google Ads verbunden und kann begrenzte Messsignale ohne Werbe-Cookies senden. Werbe-Cookies und personalisierte Werbung erfordern die gesonderte Werbefreigabe. Verarbeitung außerhalb der EU ist möglich. Freiwillig und jederzeit widerrufbar.'],
     clarity: ['Nutzungsanalyse mit Microsoft Clarity', 'Microsoft Clarity zeichnet die Nutzung der Website, Klicks und Scrollbewegungen auf und erstellt Sitzungsaufzeichnungen und Heatmaps. Microsoft erhält Nutzungs- und Verbindungsdaten und setzt Analyse-Cookies. Verarbeitung außerhalb der EU ist möglich. Freiwillig und jederzeit widerrufbar.'],
-    marketing: ['Werbemessung mit Google und Meta', 'Google Ads und der Meta-Pixel messen Anzeigenkontakte, die Website-Nutzung und bestätigte Anfrageabschlüsse, ordnen Besuche Werbekampagnen zu und ermöglichen personalisierte Werbung. Google und Meta erhalten Browserkennungen und Nutzungsdaten und können diese mit eigenen Daten verbinden. Dabei werden Werbe-Cookies eingesetzt; Verarbeitung außerhalb der EU ist möglich. Freiwillig und jederzeit widerrufbar.'],
+    marketing: ['Werbemessung mit Google und Meta', 'Google Ads und Meta messen Anzeigenkontakte, Website-Nutzung und bestätigte Anfragen für die Kampagnenzuordnung, Werbeoptimierung und personalisierte Werbung. Meta erhält nach Ihrer Freigabe Meldungen aus dem Browser und, nach technischer Freischaltung, direkt von unserem Server: Abschlussart, Zeitpunkt, zufällige Ereigniskennung, allgemeine Herkunftsseite, Browser- und Verbindungsdaten sowie verfügbare Werbekennungen. Die Ereigniskennung verhindert Doppelzählungen. Keine eingegebenen Kontakt-, Nachrichten-, Objekt- oder Suchdaten werden dafür übertragen. Werbe-Cookies und Verarbeitung außerhalb der EU sind möglich. Freiwillig und jederzeit über diese Einstellungen widerrufbar.'],
+    ...(MATCHING_AVAILABLE ? {metaMatching:['Zusätzlicher Kundendatenabgleich mit Meta', 'Zusätzlich zur Meta-Werbemessung erlauben Sie, dass SLS Ihre bei einer bestätigten Anfrage angegebene E-Mail-Adresse und Telefonnummer nach Normalisierung als kryptografische Prüfwerte an Meta übermittelt. Meta kann diese mit eigenen Kontodaten abgleichen, um Werbung zuzuordnen und zu optimieren. Diese Prüfwerte sind nicht anonym. Keine Namen, Nachrichten, Objekt- oder Suchangaben. Nur zusammen mit Werbemessung verfügbar, freiwillig und separat widerrufbar; eine Anfrage ist ohne diesen Abgleich möglich.']} : {}),
     comfort: ['Optionale Darstellung speichern', 'Wir speichern die Auswahl wechselnder Magazinartikel und Referenzen sowie den eingeklappten SIA-Hinweis für diesen Browserbesuch. Ohne Zustimmung funktioniert die Website ebenfalls; die Auswahl kann sich beim Seitenwechsel ändern.']
   };
   let choice = null, dialog, previousFocus;
@@ -17,6 +20,23 @@
   }
   try { const value = JSON.parse(localStorage.getItem(KEY)); if (valid(value)) choice = value; else localStorage.removeItem(KEY); } catch { /* Start with no optional permissions. */ }
   const allowed = category => Boolean(choice?.[category] && valid(choice));
+  let metaRevision=null, metaStatus=0, metaSync=Promise.resolve(), metaSequence=0;
+  function syncMeta(explicit=false) {
+    const sequence=++metaSequence;
+    metaRevision=null; metaStatus=0;
+    const values={version:VERSION, marketing:allowed('marketing'), matching:MATCHING_AVAILABLE&&allowed('metaMatching')&&allowed('marketing')};
+    metaSync=metaSync.catch(()=>{}).then(async()=>{
+      if(!explicit&&!choice)return;
+      try {
+        const r=await fetch('/api/meta-consent/',{method:explicit?'POST':'GET',referrerPolicy:'origin',mode:'same-origin',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(4000),
+          ...(explicit?{headers:{'Content-Type':'application/json'},body:JSON.stringify(values)}:{})});
+        if(sequence===metaSequence)metaStatus=r.status===403&&r.headers?.get?.('X-SLS-Consent')==='origin'?'403 / Herkunft':r.status;
+        const data=await r.json();
+        if(sequence===metaSequence&&r.ok&&data.version===VERSION&&data.marketing===true&&values.marketing&&allowed('marketing'))metaRevision=data.revision;
+      } catch { /* No server-verified Meta completion; the requested form still works. */ }
+    });
+    return metaSync;
+  }
   function categoryFor(src) {
     try {
       const host = new URL(src, location.href).hostname;
@@ -69,15 +89,17 @@
   }
   function close() { if (!dialog?.open) return; dialog.close(); document.body.classList.remove('privacy-dialog-open'); previousFocus?.focus?.({preventScroll:true}); }
   function save(values) {
+    if(!values.marketing)values.metaMatching=false;
     const revoked = Object.keys(categories).some(key => allowed(key) && !values[key]);
     choice = {version:VERSION, at:Date.now(), ...Object.fromEntries(Object.keys(categories).map(key => [key, values[key] === true]))};
     try { localStorage.setItem(KEY, JSON.stringify(choice)); } catch { /* Choice works in this tab even when persistent storage is blocked. */ }
     if (!choice.comfort) {
       try { for (let i=sessionStorage.length-1;i>=0;i--) { const key=sessionStorage.key(i); if (/^(sls-(home-magazine|home-reference|profile-magazine|sia-quickbar)|sls\.(?:city\.references\.|home\.references\.))/.test(key)) sessionStorage.removeItem(key); } } catch {}
     }
+    const saved=syncMeta(true);
     close(); mounts.forEach(record => record.sync()); window.dispatchEvent(new CustomEvent('sls:consent-change',{detail:{...choice}}));
     // A full reload also stops SDK-created requests, maps and scripts. Third-party cookies cannot be deleted by SLS.
-    if (revoked) location.reload();
+    if (revoked) saved.finally(()=>location.reload());
   }
   function open(category) {
     if (!dialog) return;
@@ -110,8 +132,10 @@
     if (!choice && !/^\/(?:datenschutz|impressum|karriere\/datenschutz)\/?$/.test(location.pathname)) open();
   }
   window.SLSConsent = {allowed, mount, frame, prepare, open, version:VERSION,
+    metaReady:()=>metaSync, get metaStatus(){return metaStatus;}, get metaRevision(){return metaRevision;},
     session: {getItem(key){if(!allowed('comfort'))return null;try{return sessionStorage.getItem(key)}catch{return null}},setItem(key,value){if(allowed('comfort'))try{sessionStorage.setItem(key,value)}catch{}},removeItem(key){try{sessionStorage.removeItem(key)}catch{}}}
   };
+  syncMeta();
   window.addEventListener('pageshow',event=>{if(!event.persisted)return;try{const stored=JSON.parse(localStorage.getItem(KEY));if(!valid(stored)||JSON.stringify(stored)!==JSON.stringify(choice))location.reload();}catch{location.reload();}});
   window.addEventListener('storage',event=>{if(event.key===KEY)location.reload();});
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',ready,{once:true});

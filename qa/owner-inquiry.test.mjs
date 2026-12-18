@@ -7,9 +7,9 @@ import {fixture,testAddress,testBody,testPolicy} from './owner-crm-fixture.mjs';
 const context={contactId:123,buyerPropertyId:17,address:testAddress};
 const property=extra=>({id:201,address:testAddress,statusId:testPolicy.statusId,private:true,ownerClientIds:[123],...extra});
 const response=()=>({setHeader(){},status(code){this.code=code;return this;},json(body){this.body=body;return this;}});
-const request=body=>({method:'POST',headers:{host:'localhost:4175','content-type':'application/json'},body});
+const request=body=>({method:'POST',headers:{host:'sls.de','content-type':'application/json','x-sls-inquiry-version':'2'},body});
 async function env(run){
-  const values={NODE_ENV:'test',VERCEL_ENV:'preview',PROPSTACK_PUBLIC_API_KEY:'fixture-public',PROPSTACK_INQUIRY_API_KEY:'fixture-inquiry',PROPSTACK_INQUIRY_SOURCE_ID:'42'};
+  const values={NODE_ENV:'test',VERCEL_ENV:'production',PROPSTACK_INQUIRY_MODE:'live',PROPSTACK_PUBLIC_API_KEY:'fixture-public',PROPSTACK_INQUIRY_API_KEY:'fixture-inquiry',PROPSTACK_INQUIRY_SOURCE_ID:'42'};
   const previous=Object.fromEntries(Object.keys(values).map(k=>[k,process.env[k]])),before=global.fetch;
   Object.assign(process.env,values);
   try{await run();}finally{global.fetch=before;for(const [k,v]of Object.entries(previous))if(v===undefined)delete process.env[k];else process.env[k]=v;}

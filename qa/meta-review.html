@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="origin">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Meta-Messung prüfen | SLS Immobilienpartner</title>
+  <link rel="stylesheet" href="/assets/privacy-consent.css">
+  <link rel="stylesheet" href="/meta-pruefung/index.css">
+  <script src="/assets/privacy-consent.js"></script>
+  <script src="/assets/sls-tracking.js" data-sls-tracking></script>
+  <script defer src="/meta-pruefung/example.js"></script>
+  <script defer src="/meta-pruefung/index.js"></script>
+</head>
+<body>
+  <header><img src="/assets/logo-sls-horizontal-transparent.png" alt="SLS Immobilienpartner"><a href="/">Zur Website-Vorschau ↗</a></header>
+  <main>
+    <p class="eyebrow">Interne Simulation · Pixel 1405430514770033</p>
+    <h1>Wann zählt eine Anfrage?</h1>
+    <p class="intro">Prüfen Sie sieben Anfragearten auf acht Formularwegen. Nur bei Werbefreigabe und bestätigtem Abschluss sollen Browser und Server dieselbe Ereignis-ID verwenden.</p>
+    <section aria-label="Testbedingungen">
+      <div class="permissions"><span id="choice">Einwilligung wird geprüft …</span><button type="button" class="link" data-privacy-settings>Auswahl ändern</button></div>
+      <p>Wählen Sie unter „Auswahl und Anbieter ansehen“ zuerst nur „Statistik“ und danach „Werbemessung mit Google und Meta“. Wiederholen Sie den Test nach dem Widerruf.</p>
+      <p>Für die Prüfung einer veralteten Einwilligung muss Werbemessung aktiv sein. Die Prüfung verwendet eine abweichende Versionskennung und ändert Ihre Auswahl nicht.</p>
+      <p id="access" role="status">Die Verfügbarkeit der Serverprüfung wird geprüft.</p>
+      <div class="controls"><button id="confirmed" disabled>Bestätigte Anfragen prüfen</button><button id="rejected" disabled>Abgelehnte Anfragen prüfen</button><button id="stale" disabled>Veraltete Einwilligung prüfen</button></div>
+    </section>
+    <h2 id="summary" role="status">Noch kein Testlauf</h2>
+    <div id="results"></div>
+    <p class="note">Die Seite vergleicht das Browserereignis mit dem simulierten Serverereignis und spielt jede Bestätigung im Browser zweimal ein. Im Lesemodus stammen die Beispiele aus dem Website-Build und laufen in einem getrennten Testspeicher. Der zweite Aufruf darf keinen weiteren Meta-Lead erzeugen.</p>
+    <p class="note">Diese Prüfung sendet keine Daten an Meta, Propstack oder den E-Mail-Dienst. GTM, Pixel und Kundendatenabgleich sind hier inaktiv. Eine Zusammenführung durch Meta lässt sich erst im Events Manager nachweisen.</p>
+  </main>
+</body>
+</html>

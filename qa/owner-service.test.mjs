@@ -32,13 +32,13 @@ test('network uncertainty does not automatically repeat the request',async()=>{
   let calls=0;await assert.rejects(createWebsiteOwnerServiceFlow({env,fetcher:async()=>{calls++;throw Error('fixture timeout');}}).run(context));assert.equal(calls,1);
 });
 test('complete website handler keeps buyer CRM request and separate backend request apart',async()=>{
-  const vars={NODE_ENV:'test',VERCEL_ENV:'preview',PROPSTACK_PUBLIC_API_KEY:'fixture-public',PROPSTACK_INQUIRY_API_KEY:'fixture-inquiry',PROPSTACK_INQUIRY_SOURCE_ID:'42'};
+  const vars={NODE_ENV:'test',VERCEL_ENV:'production',PROPSTACK_INQUIRY_MODE:'live',PROPSTACK_PUBLIC_API_KEY:'fixture-public',PROPSTACK_INQUIRY_API_KEY:'fixture-inquiry',PROPSTACK_INQUIRY_SOURCE_ID:'42'};
   const previous=Object.fromEntries(Object.keys(vars).map(k=>[k,process.env[k]])),before=global.fetch;
   Object.assign(process.env,vars);const f=fixture();global.fetch=f.fetch;let sent=0;
   const ownerFlow=createWebsiteOwnerServiceFlow({env,fetcher:async(url,options)=>{sent++;const p=JSON.parse(options.body);assert.equal(p.contactId,123);assert.equal(p.buyerPropertyId,17);assert.equal(p.address.street,testAddress.street);assert.deepEqual(p.origin,ownerInquiryOrigin({id:17,reference:'DEMO 17'}));return response(200,{status:'created',contactId:123,propertyId:201,dealId:501});}});
   const res={setHeader(){},status(code){this.code=code;return this;},json(data){this.body=data;return this;}};
   try{
-    await createInquiryHandler({ownerFlow})({method:'POST',headers:{host:'localhost:4175','content-type':'application/json',referer:'https://other.example/'},body:{...testBody,contactId:999,origin:{channel:'pricehubble',pageUrl:'https://other.example/'}}},res);
+    await createInquiryHandler({ownerFlow})({method:'POST',headers:{host:'sls.de','content-type':'application/json','x-sls-inquiry-version':'2',referer:'https://other.example/'},body:{...testBody,contactId:999,origin:{channel:'pricehubble',pageUrl:'https://other.example/'}}},res);
     assert.equal(res.code,200);assert.equal(res.body.ownerInquiryStatus,'created');assert.equal(sent,1);assert.equal(f.state.writes.length,1);assert.deepEqual(f.state.writes[0].task.property_ids,[17]);assert.equal(f.state.writes[0].task.note_type_id,739127);
   }finally{global.fetch=before;for(const [k,v]of Object.entries(previous))if(v===undefined)delete process.env[k];else process.env[k]=v;}
 });

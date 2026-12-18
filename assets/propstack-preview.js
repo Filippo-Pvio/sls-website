@@ -382,7 +382,11 @@ import {objectPath,buildPropertySeo} from './property-seo.mjs';
     const broker=p.broker||{};
     const brokerContacts=`<div class="pp-contact-details">${broker.phone?`<p><span>Telefon</span><a href="tel:${esc(dial(broker.phone))}">${esc(broker.phone)}</a></p>`:''}${broker.email?`<p><span>E-Mail</span><a href="mailto:${esc(broker.email)}">${esc(broker.email)}</a></p>`:''}${broker.mobile?`<p><span>Mobil</span><a href="tel:${esc(dial(broker.mobile))}">${esc(broker.mobile)}</a></p>`:''}</div>`;
     const inquiryPreview=`<div class="pp-inquiry-object">${p.images?.[0]?`<img src="${esc(p.images[0])}" alt="" loading="eager" fetchpriority="low">`:'<span class="pp-inquiry-fallback" aria-hidden="true">SLS Immobilienpartner</span>'}<div><strong>${esc(p.title)}</strong>${p.city?`<span>${esc([p.zip,p.city].filter(Boolean).join(' '))}</span>`:''}</div></div>`;
-    const inquiryForm=`<form class="pp-inquiry pp-panel" id="pp-inquiry"><h2>Ihre Anfrage zu diesem Objekt</h2>${inquiryPreview}<div class="pp-form-grid"><label><span>Vorname <span aria-hidden="true">*</span></span><input name="firstName" autocomplete="given-name" required maxlength="100"></label><label><span>Nachname <span aria-hidden="true">*</span></span><input name="lastName" autocomplete="family-name" required maxlength="100"></label><label class="pp-full"><span>E-Mail <span aria-hidden="true">*</span></span><input type="email" name="email" autocomplete="email" required maxlength="254"></label><label class="pp-full"><span>Telefon <span aria-hidden="true">*</span></span><input type="tel" name="phone" autocomplete="tel" required maxlength="60"></label></div><label class="pp-consent"><input type="checkbox" name="privacy" required><span>Ich habe die <a href="/datenschutz/" target="_blank" rel="noopener noreferrer">Datenschutzerklärung</a> gelesen und willige in die Verarbeitung meiner Daten zur Bearbeitung meiner Anfrage ein. <span aria-hidden="true">*</span></span></label><label class="pp-consent pp-owner-interest"><input type="checkbox" name="ownerInterest"><span>Ich möchte außerdem wissen, was meine eigene Immobilie aktuell wert ist. Bitte kontaktieren Sie mich für eine kostenlose und unverbindliche Einschätzung.</span></label>${ownerAddressFields}<button type="submit" class="pp-button" ${p.inquiryEnabled&&!demo?'':'disabled'}>Jetzt Anfrage senden</button><p class="form-required-note">* Pflichtfelder.</p><p class="pp-data-note" role="status" aria-live="polite"></p></form>`;
+    const inquiryModeKnown=typeof p.inquiryTestMode==='boolean';
+    const inquiryNotice=p.inquiryEnabled&&!demo&&p.inquiryTestMode===true
+      ? '<p class="pp-data-note"><strong>Testmodus</strong> · Bitte verwenden Sie nur erfundene Daten. Es wird keine Anfrage angelegt und keine E-Mail versendet.</p>'
+      : '';
+    const inquiryForm=`<form class="pp-inquiry pp-panel" id="pp-inquiry"><h2>Ihre Anfrage zu diesem Objekt</h2>${inquiryPreview}${inquiryNotice}<div class="pp-form-grid"><label><span>Vorname <span aria-hidden="true">*</span></span><input name="firstName" autocomplete="given-name" required maxlength="100"></label><label><span>Nachname <span aria-hidden="true">*</span></span><input name="lastName" autocomplete="family-name" required maxlength="100"></label><label class="pp-full"><span>E-Mail <span aria-hidden="true">*</span></span><input type="email" name="email" autocomplete="email" required maxlength="254"></label><label class="pp-full"><span>Telefon <span aria-hidden="true">*</span></span><input type="tel" name="phone" autocomplete="tel" required maxlength="60"></label></div><label class="pp-consent"><input type="checkbox" name="privacy" required><span>Ich habe die <a href="/datenschutz/" target="_blank" rel="noopener noreferrer">Datenschutzerklärung</a> gelesen und willige in die Verarbeitung meiner Daten zur Bearbeitung meiner Anfrage ein. <span aria-hidden="true">*</span></span></label><label class="pp-consent pp-owner-interest"><input type="checkbox" name="ownerInterest"><span>Ich möchte außerdem wissen, was meine eigene Immobilie aktuell wert ist. Bitte kontaktieren Sie mich für eine kostenlose und unverbindliche Einschätzung.</span></label>${ownerAddressFields}<button type="submit" class="pp-button" ${p.inquiryEnabled&&!demo&&inquiryModeKnown?'':'disabled'}>${p.inquiryEnabled&&p.inquiryTestMode===true?'Testdaten prüfen':'Jetzt Anfrage senden'}</button><p class="form-required-note">* Pflichtfelder.</p><p class="pp-data-note" role="status" aria-live="polite">${p.inquiryEnabled&&!demo&&!inquiryModeKnown?'Bitte laden Sie die Seite neu, um das Anfrageformular zu verwenden.':''}</p></form>`;
     const mainSections=[
       money,
       summary?`<section class="pp-panel pp-overview"><h2>Eckdaten</h2><dl class="pp-facts">${summary}</dl></section>`:'',
@@ -425,19 +429,51 @@ import {objectPath,buildPropertySeo} from './property-seo.mjs';
     window.addEventListener('resize',scheduleShortcut,{passive:true});
     scheduleShortcut();
     setupOwnerAddress($('#pp-inquiry'));
+    const reportedInquiryEvents = new Set();
     $('#pp-inquiry').addEventListener('submit',async event=>{
       event.preventDefault();
       if(!p.inquiryEnabled||demo)return;
       const form=event.currentTarget, button=form.querySelector('button[type=submit]'),status=form.querySelector('[role=status]');
+      const testMode=p.inquiryTestMode;
+      if(typeof testMode!=='boolean'){
+        status.textContent='Bitte laden Sie die Seite neu, um das Anfrageformular zu verwenden.';
+        return;
+      }
+      if(button.disabled)return;
       const fields=Object.fromEntries(new FormData(form).entries());
-      button.disabled=true;status.textContent='Anfrage wird gesendet …';
+      button.disabled=true;
+      status.textContent=testMode?'Testdaten werden geprüft …':'Anfrage wird gesendet …';
       try {
-        const response=await secureFormFetch('/api/propstack-test-inquiry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...fields,propertyId:p.id,privacy:fields.privacy==='on',ownerInterest:fields.ownerInterest==='on',testMode:p.inquiryTestMode===true})});
+        const response=await secureFormFetch('/api/propstack-test-inquiry',{method:'POST',headers:{'Content-Type':'application/json','X-SLS-Inquiry-Version':'2'},body:JSON.stringify({...fields,propertyId:p.id,privacy:fields.privacy==='on',ownerInterest:fields.ownerInterest==='on',testMode})});
         const result=await response.json();
-        if(response.status===409&&result.code==='CONTACT_IDENTITY_CONFLICT'){status.textContent=result.error;button.disabled=false;return}if(!response.ok)throw new Error(result.error||'Die Anfrage konnte nicht gesendet werden.');
-        if(result.ok === true && result.portalInquiryTriggered === true && !p.inquiryTestMode) window.dispatchEvent(new CustomEvent('sls:conversion',{detail:{event:'property_inquiry_success'}}));
-        form.reset();button.disabled=false;status.textContent=result.ownerInquiryStatus==='review_required'?'Ihre Kaufanfrage wurde übermittelt. Die zusätzliche Bewertungsanfrage muss unser Team prüfen. Bitte senden Sie die Anfrage nicht erneut.':result.ownerInquiryStatus==='submitted'?'Vielen Dank. Ihre Kaufanfrage wurde übermittelt. Ihre separate Anfrage zur Bewertung Ihrer eigenen Immobilie wurde zur Bearbeitung weitergeleitet.':result.ownerInquiryStatus==='created'?'Vielen Dank. Ihre Kaufanfrage und die Anfrage zur Bewertung Ihrer eigenen Immobilie wurden getrennt erfasst.':'Vielen Dank für Ihre Anfrage. Das Exposé wurde Ihnen per E-Mail zugesandt.';
-      } catch(error) {status.textContent=error.message;button.disabled=false}
+        if(!response.ok)throw new Error(result?.error||'Die Anfrage konnte nicht bestätigt werden. Bitte kontaktieren Sie SLS vor einer erneuten Anfrage.');
+        if(testMode && response.status===200 && result?.ok===true && result.status==='simulated' &&
+            result.testMode===true && result.portalInquiryTriggered===false){
+          status.textContent='Testdaten geprüft. Es wurde keine Anfrage angelegt und keine E-Mail versendet.';
+          return;
+        }
+        if(testMode || p.inquiryTestMode!==false || response.status!==200 || result?.ok!==true ||
+            result.testMode!==false || result.status!=='received' || result.activityVerified!==true ||
+            result.portalInquiryTriggered!==true){
+          status.textContent=result?.error||'Der Eingang Ihrer Anfrage ist unbestätigt. Bitte kontaktieren Sie SLS, bevor Sie erneut anfragen.';
+          return;
+        }
+        // A retry can recover a lost response. Only forward a receipt once per form.
+        const eventId=result.meta?.event_id;
+        if(eventId ? !reportedInquiryEvents.has(eventId) : result.replayed!==true){
+          if(eventId)reportedInquiryEvents.add(eventId);
+          window.dispatchEvent(new CustomEvent('sls:conversion',{detail:{event:'property_inquiry_success',...(result.meta?{meta:result.meta}:{})}}));
+        }
+        form.reset();
+        status.textContent=result.ownerInquiryStatus==='review_required'
+          ? 'Ihre Kaufanfrage ist eingegangen. Die zusätzliche Bewertungsanfrage muss unser Team prüfen. Bitte senden Sie die Anfrage nicht erneut.'
+          : result.ownerInquiryStatus==='submitted'
+          ? 'Vielen Dank. Ihre Kaufanfrage ist eingegangen. Ihre Anfrage zur Bewertung Ihrer eigenen Immobilie wurde zur Bearbeitung weitergeleitet.'
+          : result.ownerInquiryStatus==='created'
+          ? 'Vielen Dank. Ihre Kaufanfrage ist eingegangen. Ihre Anfrage zur Bewertung Ihrer eigenen Immobilie wurde separat erfasst.'
+          : 'Vielen Dank. Ihre Anfrage ist bei uns eingegangen.';
+      } catch(error) {status.textContent=error.message}
+      finally {button.disabled=false}
     });
     if(floorplanImages.length){
       const dialog=$('.pp-plan-dialog');

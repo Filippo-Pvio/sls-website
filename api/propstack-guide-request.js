@@ -138,7 +138,7 @@ async function recordRequest(key, email, firstName, lastName, salutation, catego
     const recent = Number.isFinite(created) && Date.now() - created >= 0 && Date.now() - created < 10 * 60 * 1000;
     return sameRequest || recent;
   });
-  if (alreadyRecorded) return {outcome, contactId};
+  if (alreadyRecorded) return {outcome, contactId, duplicate:true};
 
   const retryKey = sign(`${fingerprint}:${requestId}`, key);
   if (uncertain.has(retryKey)) throw new Error('Previous note write needs reconciliation');
@@ -254,15 +254,15 @@ export async function handler(req, res) {
         newsletterStatus = 'needs_check';
       }
     }
-    return {outcome:result.outcome, newsletterStatus};
+    return {outcome:result.outcome, newsletterStatus, duplicate:result.duplicate === true};
   })();
   pending.set(lock, work);
   try {
-    const {outcome, newsletterStatus} = await work;
+    const {outcome, newsletterStatus, duplicate} = await work;
     const newsletterMessage = newsletterStatus === 'confirmation_requested'
       ? ' Für weitere Tipps und Angebote erhalten Sie eine separate Bestätigungsmail. Bitte bestätigen Sie darin Ihre Anmeldung.'
       : newsletterStatus === 'needs_check' ? ' Ihre zusätzliche Newsletter-Anmeldung konnte noch nicht bestätigt werden. Bitte kontaktieren Sie uns hierzu; Ihre Ratgeberanforderung ist bereits aufgenommen.' : '';
-    return res.status(200).json({ok:true, status:outcome, newsletterStatus, message:outcome === 'review_required' ? reviewMessage : received + newsletterMessage, deliveryReady:true});
+    return res.status(200).json({ok:true, status:outcome, newsletterStatus, ...(duplicate ? {duplicate:true}:{}), message:outcome === 'review_required' ? reviewMessage : received + newsletterMessage, deliveryReady:true});
   } catch (error) {
     logOperationalFailure('guide_request_failed',error);
     return res.status(502).json({error:'Ihre Anforderung konnte gerade nicht bestätigt werden. Bitte kontaktieren Sie uns direkt, bevor Sie sie erneut absenden.'});

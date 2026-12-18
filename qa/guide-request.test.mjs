@@ -86,7 +86,7 @@ test('double-click and later retry do not create additional notes',()=>fixture(a
 }));
 test('a new token within cooldown reuses the recent request',()=>fixture(async({request,payload,writes,advance})=>{
  await request('POST',payload);const ready=await request('GET');advance(2000);
- assert.equal((await request('POST',{...payload,token:ready.body.token})).code,200);assert.equal(writes.length,1);
+ const repeat=await request('POST',{...payload,token:ready.body.token});assert.equal(repeat.code,200);assert.equal(repeat.body.duplicate,true);assert.equal(writes.length,1);
 }));
 for(const update of [{firstName:''},{lastName:'  '},{firstName:null},{lastName:'x'.repeat(101)},{firstName:'Anna\nInjected'},{guide:'UNKNOWN'},{email:'invalid'},{email:'a@b.c\nHeader:x'},{website:'spam'},{token:'tampered'}])
  test(`rejects invalid payload ${JSON.stringify(update)}`,()=>fixture(async({request,payload,writes})=>{

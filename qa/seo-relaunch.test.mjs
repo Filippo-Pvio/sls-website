@@ -79,9 +79,25 @@ test('all generated public HTML has one H1, complete canonical/entity data and s
  const output=new URL('../.site-output/',import.meta.url),pages=(await readdir(output,{recursive:true})).filter(p=>p==='index.html'||p.endsWith('/index.html'));
  for(const file of pages){
   const html=await readFile(new URL(file,output),'utf8');
+  // Only the two deliberately non-indexable tools have no public SEO shell.
+  if(file==='meta-pruefung/index.html' || file.startsWith('schaufenster/')){
+   assert.match(html,/<meta name="robots" content="noindex,nofollow">/,file);
+   if(file.startsWith('schaufenster/')){
+    assert.match(html,/data-sls-signage/);assert.doesNotMatch(html,/sls-tracking\.js/);
+   } else {
+    assert.equal((html.match(/<h1\b/g)||[]).length,1,file);
+    assert.match(html,/default-src 'self'/);
+    assert.doesNotMatch(html,/https?:\/\//);
+   }
+   continue;
+  }
   assert.equal((html.match(/<h1\b/g)||[]).length,1,file);
   assert.equal((html.match(/rel="canonical"/g)||[]).length,1,file);
-  assert.match(html,/<header[^>]*data-site-header[^>]*>[\s\S]*?href="\/verkaufen\/"/,file);
+  if(file.startsWith('lp/')){
+   assert.match(html,/<header class="lp-header">/,file);
+   assert.match(html,/<meta name="robots" content="noindex,follow">/,file);
+   assert.doesNotMatch(html,/data-site-header|data-site-footer/,file);
+  } else assert.match(html,/<header[^>]*data-site-header[^>]*>[\s\S]*?href="\/verkaufen\/"/,file);
   for(const match of html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g))JSON.parse(match[1]);
   assert.match(html,/https:\/\/sls.de\/#organization/,file);
  }

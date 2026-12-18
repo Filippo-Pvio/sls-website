@@ -29,7 +29,7 @@
    }
    if(endpoint==='/api/propstack-guide-request'&&scenario==='review')return response({ok:true,status:'review_required',message:'QA: zur Prüfung gespeichert, kein Versand'});
    if(endpoint==='/api/propstack-search-profile')return response({ok:true,duplicate:scenario==='duplicate'});
-   if(endpoint==='/api/propstack-test-inquiry')return response({ok:true,portalInquiryTriggered:true});
+   if(endpoint==='/api/propstack-test-inquiry')return response({ok:true,status:'received',testMode:false,activityVerified:true,portalInquiryTriggered:true});
    if(['/api/propstack-contact-request','/api/propstack-guide-request'].includes(endpoint))return response({ok:true,status:'recorded',message:'QA: bestätigt, kein realer Versand'});
    return response({ok:false,error:'QA blocks unknown write'},503);
   }

@@ -118,7 +118,7 @@ test('Propstack custom-field value envelopes must contain the exact complete lin
   else{assert.equal(await request,'confirmation_requested');assert.equal(f.writes.filter(w=>w.task).length,1);}
  }
 });
-test('HTTP endpoint rejects foreign origins, malformed data, bad CSRF and closed public host without CRM writes',async()=>{
+test('HTTP endpoint rejects foreign origins, malformed data, bad CSRF and unknown hosts without CRM writes',async()=>{
  const saved={...process.env},oldFetch=global.fetch;let crmCalls=0;
  Object.assign(process.env,{VERCEL_ENV:'production',NODE_ENV:'production',KV_REST_API_URL:'https://fixture-redis.example',KV_REST_API_TOKEN:'fixture'});delete process.env.SLS_PUBLIC_DOMAIN_ACTIVE;
  global.fetch=async(url)=>{if(String(url).includes('api.propstack'))crmCalls++;return {ok:true,json:async()=>({result:1})};};
@@ -127,6 +127,10 @@ test('HTTP endpoint rejects foreign origins, malformed data, bad CSRF and closed
  try{
   assert.equal((await request({}, {origin:'https://evil.example'})).code,403);
   assert.equal((await request(null)).code,400);assert.equal((await request({securityToken:'bad'})).code,400);
-  assert.equal((await request({}, {host:'sls.de',origin:'https://sls.de'})).code,403);assert.equal(crmCalls,0);
+  // sls.de is the active origin. Invalid form data must still be rejected.
+  assert.equal((await request({}, {host:'sls.de',origin:'https://sls.de'})).code,400);
+  assert.equal((await request({}, {host:'sls.de',origin:'https://evil.example'})).code,403);
+  assert.equal((await request({}, {host:'sls.de.invalid',origin:'https://sls.de.invalid'})).code,403);
+  assert.equal(crmCalls,0);
  }finally{global.fetch=oldFetch;for(const k of Object.keys(process.env))if(!(k in saved))delete process.env[k];Object.assign(process.env,saved);}
 });
