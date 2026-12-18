@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://connect.facebook.net; connect-src 'self' https://www.facebook.com/tr/; img-src 'self' https://www.facebook.com/tr/; style-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <title>SLS · Einzelprüfung im Events Manager</title>
+  <link rel="stylesheet" href="/assets/privacy-consent.css">
+  <link rel="stylesheet" href="/meta-pruefung/index.css">
+  <script src="/assets/privacy-consent.js"></script>
+  <script src="/assets/sls-tracking.js"></script>
+  <script defer src="/meta-einzeltest/index.js"></script>
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Nur für den freigegebenen Termin · SLS 1405430514770033</p>
+    <h1>Ein Ereignis über zwei Wege prüfen</h1>
+    <p>Dieser Test kann einen echten Seitenaufruf und einen synthetischen Lead über Server und Browser an Meta senden. Dabei können IP-Adresse, Browserdaten und Cookies übertragen werden. Es entsteht keine Kundenanfrage.</p>
+    <p>Erst nach separater Freigabe und ausdrücklicher Werbeeinwilligung einmal starten. Bei unklarem Empfang nicht wiederholen.</p>
+    <button type="button" class="link" data-privacy-settings>Einwilligung prüfen</button>
+    <p>Einwilligungsrevision <code id="revision"></code></p><label>Signierte Einmalfreigabe <input type="password" id="ticket" autocomplete="off"></label><button id="one" type="button" disabled>Einmal an Meta senden</button>
+    <p id="status" role="status">Die Einzelprüfung ist gesperrt.</p>
+  </main>
+</body>
+</html>

@@ -33,3 +33,9 @@ const {buildTrackingQa}=await import('./build-tracking-qa.mjs');
 await buildTrackingQa({root,output});
 const {buildMetaReview}=await import('./build-meta-review.mjs');
 await buildMetaReview({output});
+
+if(process.env.VERCEL_ENV!=='preview'||process.env.VERCEL_GIT_COMMIT_REF!=='preview/sls-meta-capi-20261217'||!/^sls-website-[a-z0-9]+-info-91172609\.vercel\.app$/.test(process.env.VERCEL_URL)||process.env.META_CAPI_ENABLED!=='false'||process.env.META_ADVANCED_MATCHING_ENABLED!=='false')throw Error('Preview only');
+const singleDir=path.join(output,'meta-einzeltest');
+await mkdir(singleDir);
+await cp('qa/one.html',path.join(singleDir,'index.html'));
+await writeFile(path.join(singleDir,'index.js'),(await readFile('qa/one.js','utf8')).replace('sls-website-placeholder.vercel.app',process.env.VERCEL_URL));
