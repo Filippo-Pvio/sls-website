@@ -12,13 +12,24 @@ const PUBLIC_STATUS_NAME='vermarktung';
 const read=(path,key)=>readPublicPropstack(path,key);
 const readMaybe=(path,key)=>readPublicPropstack(path,key,{allowMissing:true});
 
-async function unavailableResponse(id,key,res){
-  const raw=await readMaybe(`units/${encodeURIComponent(id)}?new=1`,key);
-  if(!raw||String(raw.id)!==String(id))return res.status(404).json({error:'Objekt nicht gefunden',code:'PROPERTY_NOT_FOUND'});
-  return res.status(410).json({
+function explicitlyUnavailable(unit,statusId){
+  return unit.archived===true || (typeof unit.marketing_type==='string' && unit.marketing_type!=='' && unit.marketing_type!=='BUY') ||
+    (unit.status?.id!=null && String(unit.status.id)!==String(statusId)) || unit.status?.nonpublic===true;
+}
+function notFound(res){return res.status(404).json({error:'Objekt nicht gefunden',code:'PROPERTY_NOT_FOUND'});}
+function withdrawn(res){return res.status(410).json({
     error:'Dieses Objekt ist nicht mehr verfügbar.',
     code:'PROPERTY_UNAVAILABLE'
   });
+}
+async function unavailableResponse(id,key,statusId,res){
+  const raw=await readMaybe(`units/${encodeURIComponent(id)}?new=1`,key);
+  if(raw===null)return notFound(res);
+  if(String(raw?.id)!==String(id))throw new Error('Invalid property detail');
+  if(explicitlyUnavailable(raw,statusId))return withdrawn(res);
+  // A missing public listing and a detail that does not confirm withdrawal
+  // are inconsistent or incomplete provider data, not proof of unavailability.
+  throw new Error('Inconsistent public property listing');
 }
 
 const normalise=value=>String(value||'').trim().toLocaleLowerCase('de-DE');
@@ -30,7 +41,7 @@ async function resolvePublicStatus(key){
     normalise(status?.name)===PUBLIC_STATUS_NAME &&
     status?.nonpublic!==true
   );
-  if(matches.length!==1)throw new Error('Aktiver Vermarktungsstatus in Propstack nicht eindeutig gefunden');
+  if(matches.length!==1||!/^\d+$/.test(String(matches[0].id)))throw new Error('Aktiver Vermarktungsstatus in Propstack nicht eindeutig gefunden');
   return matches[0];
 }
 
@@ -55,8 +66,12 @@ async function listingById(id,key,statusId){
     per:'100'
   });
   const result=await read(`units?${query}`,key);
-  return (Array.isArray(result.data)?result.data:[]).find(unit=>
-    String(unit.id)===String(id) && isPublished(unit)
+  if(!Array.isArray(result?.data))throw new Error('Invalid property listing response');
+  return result.data.find(unit=>
+    String(unit.id)===String(id) && isPublished(unit) &&
+    // Propstack may omit the nested status in filtered/expanded list rows.
+    // The exact status filter is authoritative unless the payload contradicts it.
+    (unit.status?.id==null || String(unit.status.id)===String(statusId))
   )||null;
 }
 
@@ -81,7 +96,8 @@ async function pageListings(key,statusId,page,per,sort){
     order
   });
   const result=await read(`units?${query}`,key);
-  const rows=Array.isArray(result.data)?result.data:[];
+  if(!Array.isArray(result?.data))throw new Error('Invalid property listing response');
+  const rows=result.data;
   const items=rows.filter(isPublished).map(unit=>publicUnit(unit,{imageSize:'medium'})).map(propertyCard);
   const metaTotal=Number(result.meta?.total_count);
   const total=Number.isFinite(metaTotal)?metaTotal:((page-1)*per+rows.length+(rows.length===per?1:0));
@@ -136,7 +152,7 @@ async function handle(req,res){
       const summary=String(req.query.summary);
       if(!/^\d+$/.test(summary))return res.status(404).json({error:'Objekt nicht gefunden'});
       const row=await listingById(summary,key,status.id);
-      if(!row)return unavailableResponse(summary,key,res);
+      if(!row)return await unavailableResponse(summary,key,status.id,res);
       res.setHeader('Cache-Control','public, s-maxage=60');
       return res.status(200).json({items:[propertyCard(publicUnit(row,{imageSize:'medium'}))]});
     }
@@ -178,22 +194,21 @@ async function handle(req,res){
     return res.status(200).json(result);
   }catch(error){
     logOperationalFailure('property_feed_failed',error);
-    return res.status(502).json({error:'Propstack-Objekte sind momentan nicht abrufbar.'});
+    return res.status(502).json({error:'Propstack-Objekte sind momentan nicht abrufbar.',code:'PROPERTY_SERVICE_UNAVAILABLE'});
   }
 }
 
 async function detailResponse(id,key,status,res){
       if(!/^\d+$/.test(String(id)))return res.status(404).json({error:'Objekt nicht gefunden'});
       const summary=await listingById(id,key,status.id);
-      if(!summary)return unavailableResponse(id,key,res);
+      if(!summary)return await unavailableResponse(id,key,status.id,res);
 
-      const detail=await read(`units/${encodeURIComponent(id)}?new=1`,key);
-      if(String(detail?.id)!==String(id)||detail.archived===true||
-        (detail.marketing_type&&detail.marketing_type!=='BUY')||
-        (detail.status?.id&&String(detail.status.id)!==String(status.id))||
-        detail.status?.nonpublic===true){
-        return res.status(404).json({error:'Objekt nicht veröffentlicht'});
-      }
+      const detail=await readMaybe(`units/${encodeURIComponent(id)}?new=1`,key);
+      // A filtered public row and a missing detail contradict each other.
+      // Do not claim removal on an inconsistent provider snapshot.
+      if(detail===null)throw new Error('Inconsistent public property detail');
+      if(String(detail?.id)!==String(id))throw new Error('Invalid property detail');
+      if(explicitlyUnavailable(detail,status.id))return withdrawn(res);
 
       const combined=mergeDetail(summary,detail);
       const brokerId=detail.broker_id||summary.broker_id||combined.broker?.id;

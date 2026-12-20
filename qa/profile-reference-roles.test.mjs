@@ -17,3 +17,9 @@ test('new staff are resolved from team registry and unknown IDs do not get assig
   assert.deepEqual(referenceParticipants({custom_fields:{einkaufsmakler:{value:3}}},people,registry),[{profile:'new-staff',role:'acquisition'}]);
   assert.deepEqual(referenceParticipants({custom_fields:{einkaufsmakler:{value:999}}},people,registry),[]);
 });
+
+test('explicit unresolved sale role and unknown partial role never falsely assign the primary broker',()=>{
+ assert.deepEqual(referenceParticipants({broker_id:2,custom_fields:{verkaufsmakler:{value:999}}},brokers),[]);
+ assert.deepEqual(referenceParticipants({broker_id:2},brokers,undefined,{allowUnknownPrimary:false}),[]);
+ assert.deepEqual(referenceParticipants({broker_id:2,custom_fields:{verkaufsmakler:{value:null}}},brokers,undefined,{allowUnknownPrimary:false}),[{profile:'maximilian-werner',role:'sale'}]);
+});
