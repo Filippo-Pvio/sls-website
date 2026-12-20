@@ -48,7 +48,7 @@ test('sparse pages are bounded and keep a cursor so remaining public entries sta
  const next=await call({gallery:'1',cursor:'9:0'},units);assert.equal(next.body.references.length,12);
 });
 test('legacy consumers still receive the complete feed with broker names',async()=>{
- const r=await call({},Array.from({length:29},(_,i)=>unit(i+1)));assert.equal(r.body.references.length,29);assert.equal(r.body.references[0].brokerName,'SLS');assert(!Object.hasOwn(r.body,'nextCursor'));assert(r.calls.some(x=>x.pathname.endsWith('brokers')));assert(r.calls.filter(x=>x.pathname.endsWith('/units')).every(x=>x.searchParams.get('expand')==='1'));
+ const r=await call({},Array.from({length:29},(_,i)=>unit(i+1)));assert.equal(r.body.references.length,29);assert.equal(r.body.references[0].brokerName,'SLS');assert(!Object.hasOwn(r.body,'nextCursor'));assert(r.calls.some(x=>x.pathname.endsWith('brokers')));assert(r.calls.filter(x=>x.pathname.endsWith('/units')).every(x=>!x.searchParams.has('expand')));
 });
 
 test('numbered gallery pages count only public references and allow direct last-page access',async()=>{

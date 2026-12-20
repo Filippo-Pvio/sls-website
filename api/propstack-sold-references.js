@@ -41,7 +41,7 @@ function publicReference(unit, soldStatusIds) {
   return { id: String(unit.id), title, city, zip: zip || null, image, brokerName: brokerName || null, brokerId: brokerId || null };
 }
 
-async function soldListings(key, statusIds, ordered = false, expanded = false) {
+async function soldListings(key, statusIds, ordered = false, expanded = false, deadline = Infinity, propertyIds = []) {
   const units = [];
   const seen = new Set();
   for (let page = 1; page <= MAX_PAGES; page++) {
@@ -52,7 +52,8 @@ async function soldListings(key, statusIds, ordered = false, expanded = false) {
     });
     if (ordered) { query.set('sort_by','unit_id.raw'); query.set('order','asc'); }
     if (expanded) query.set('expand','1');
-    const response = await propstack(`units?${query}`, key);
+    if (propertyIds.length) query.set('property_ids',propertyIds.join(','));
+    const response = await propstack(`units?${query}`, key, {deadline});
     if (!Array.isArray(response.data)) throw new Error('Propstack listing format changed');
     for (const unit of response.data) {
       if (seen.has(String(unit.id))) throw new Error('Propstack pagination repeated a property');
@@ -188,13 +189,42 @@ async function handle(req, res) {
       return res.status(200).json(result);
     }
 
-    // The expanded list shape is already used by the active-property reader.
-    // Request it only for team profiles, never for card-only consumers.
-    const listings = await soldListings(key, soldStatusIds, false, true);
+    // Keep the original public-list projection authoritative for status,
+    // images and all card fields. Expanded rows can omit those fields.
+    const listings = await soldListings(key, soldStatusIds);
     const enrichmentStarted = Date.now();
     const enrichmentDeadline = enrichmentStarted + 12000;
     const scope = referenceCacheScope(key);
-    const metrics = {directoryCacheHit:0,detailCacheHits:0,detailReads:0,detailFailures:0,transientFailures:0,budgetFailures:0,detailSkipped:0};
+    const metrics = {directoryCacheHit:0,expandedReads:0,expandedRoleHits:0,detailCacheHits:0,detailReads:0,detailFailures:0,transientFailures:0,budgetFailures:0,detailSkipped:0};
+    const identityFor=unit=>JSON.stringify(['unit',String(unit.id),String(unit.status.id),String(unit.updated_at||'')]);
+    const needsRole=unit=>!hasReferenceRoles(unit)||(!unit.broker_id&&!unit.broker?.id&&!unit.broker?.name);
+    const knownReference=unit=>Boolean(publicReference(unit,soldStatusIds));
+    const mergeRole=(unit,projection)=>({...unit,...projection,broker_id:projection.broker_id||unit.broker_id,
+      broker:projection.broker||unit.broker,custom_fields:{...unit.custom_fields,...projection.custom_fields}});
+    const cacheComplete=projection=>hasReferenceRoles(projection)&&(projection.broker_id||projection.broker?.id||projection.broker?.name);
+    const expandedById=new Map();
+    let expandedFailed=false;
+    // The expanded GET is documented to include custom fields. Only load it
+    // when some confirmed public rows actually need enrichment and lack cache.
+    const missing=listings.filter(unit=>knownReference(unit)&&needsRole(unit)&&!referenceCacheGet(scope,identityFor(unit)));
+    if(missing.length&&(roleCooldown.get(scope)||0)<=Date.now()){
+      try{
+        const originals=new Map(missing.map(unit=>[String(unit.id),unit]));
+        for(let i=0;i<missing.length&&enrichmentDeadline-Date.now()>=500;i+=100){
+          metrics.expandedReads++;
+          const expanded=await soldListings(key,soldStatusIds,false,true,enrichmentDeadline,missing.slice(i,i+100).map(unit=>String(unit.id)));
+          for(const row of expanded){
+          const original=originals.get(String(row?.id));
+          if(!original||(row.status?.id!=null&&String(row.status.id)!==String(original.status.id))||
+            (row.marketing_type&&row.marketing_type!=='BUY'))continue;
+          const projection=referenceRoleProjection(row);
+          if(!projection)continue;
+          expandedById.set(String(row.id),projection);
+          if(cacheComplete(projection))referenceCacheSet(scope,identityFor(original),projection);
+          }
+        }
+      }catch(error){expandedFailed=true;logOperationalFailure('reference_expanded_list_failed',error,'warn');}
+    }
     let brokersById = new Map(), directoryFailed=false, firstDetailError=null;
     try {
       let brokers=referenceCacheGet(scope,'directory');
@@ -218,12 +248,16 @@ async function handle(req, res) {
         const ref=publicReference(unit,soldStatusIds);
         if (!ref) return null;
         let source = unit;
-        if (!hasReferenceRoles(unit) || (!unit.broker_id && !unit.broker?.id && !unit.broker?.name)) {
-          const identity=JSON.stringify(['unit',String(unit.id),String(unit.status.id),String(unit.updated_at||'')]);
-          const cached=referenceCacheGet(scope,identity);
+        if (needsRole(unit)) {
+          const identity=identityFor(unit);
+          const expanded=expandedById.get(String(unit.id));
+          const cached=expanded?null:referenceCacheGet(scope,identity);
+          if(expanded){metrics.expandedRoleHits++;source=mergeRole(unit,expanded);}
           if(cached){
             metrics.detailCacheHits++;
-            source={...unit,...cached,broker_id:cached.broker_id||unit.broker_id,broker:cached.broker||unit.broker,custom_fields:{...unit.custom_fields,...cached.custom_fields}};
+            source=mergeRole(unit,cached);
+          } else if(!needsRole(source)){
+            // All requested fields are already confirmed by the expanded/list projection.
           } else if(!stopDetails && enrichmentDeadline-Date.now()>=500){
             metrics.detailReads++;
             try {
@@ -231,9 +265,9 @@ async function handle(req, res) {
               if(String(detail?.id)!==String(unit.id)|| (detail.status?.id!=null&&String(detail.status.id)!==String(unit.status.id)))throw new Error('Invalid reference detail');
               const projection=referenceRoleProjection(detail);
               if(projection){
-                source={...unit,...projection,broker_id:projection.broker_id||unit.broker_id,broker:projection.broker||unit.broker,custom_fields:{...unit.custom_fields,...projection.custom_fields}};
+                source=mergeRole(source,projection);
                 // Only complete role information can be reused for an hour.
-                if(hasReferenceRoles(projection)&&(projection.broker_id||projection.broker?.id||projection.broker?.name))referenceCacheSet(scope,identity,projection);
+                if(cacheComplete(projection))referenceCacheSet(scope,identity,projection);
                 else {metrics.detailFailures++;firstDetailError ||= new Error('Incomplete reference role data');}
               } else {
                 // Incomplete enrichment is not negative-cached; preserve any known listing roles.
@@ -270,7 +304,7 @@ async function handle(req, res) {
       }
     }
     if(firstDetailError)logOperationalFailure('reference_broker_details_failed',firstDetailError,'warn');
-    console.info(JSON.stringify({event:'reference_broker_enrichment',...metrics,directoryFailed,durationMs:Math.max(0,Date.now()-enrichmentStarted)}));
+    console.info(JSON.stringify({event:'reference_broker_enrichment',...metrics,directoryFailed,expandedFailed,durationMs:Math.max(0,Date.now()-enrichmentStarted)}));
     const references = publicListings;
     // Do not retain a degraded response at the CDN for 15 minutes.
     res.setHeader('Cache-Control',directoryFailed||metrics.detailFailures||metrics.detailSkipped?'no-store':'public, s-maxage=900, stale-while-revalidate=1800');

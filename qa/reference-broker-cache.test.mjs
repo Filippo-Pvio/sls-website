@@ -40,3 +40,28 @@ test('reference enrichment reuses only complete roles, preserves assignments and
   const d=await call();assert.equal(detailReads,13);assert.equal(d.body.enrichmentComplete,false);assert.equal(d.body.references.length,8);
  }finally{global.fetch=originalFetch;if(originalKey===undefined)delete process.env.PROPSTACK_PUBLIC_API_KEY;else process.env.PROPSTACK_PUBLIC_API_KEY=originalKey;}
 });
+
+test('expanded roles join the verified public listing by ID without needing individual detail or republishing private cards',async()=>{
+ const originalFetch=global.fetch,originalKey=process.env.PROPSTACK_PUBLIC_API_KEY;
+ process.env.PROPSTACK_PUBLIC_API_KEY='expanded-shape-fixture';
+ const units=[{id:1,title:'Haus',city:'Essen',marketing_type:'BUY',status:{id:8},images:[{is_private:false,medium_url:'https://example.invalid/synthetic.jpg'}]}];
+ const calls=[];
+ global.fetch=async(url)=>{
+  const u=new URL(url);calls.push(u);
+  if(u.pathname.endsWith('property_statuses'))return Response.json([{id:8,name:'Verkauft'}]);
+  if(u.pathname.endsWith('/units')){
+   if(u.searchParams.get('expand')==='1')return Response.json({data:[{id:1,broker_id:6,custom_fields:{einkaufsmakler:{value:6},verkaufsmakler:{value:7}}},{id:2,broker_id:7}],meta:{total_count:2}});
+   return Response.json({data:units,meta:{total_count:1}});
+  }
+  if(u.pathname.endsWith('/brokers'))return Response.json([{id:6,name:'Nico Hryn'},{id:7,name:'Maximilian Werner'}]);
+  throw Error('Must not fetch individual details');
+ };
+ const res={headers:{},setHeader(k,v){this.headers[k]=v},status(code){this.code=code;return this},json(body){this.body=body;return this}};
+ try{
+  await references({method:'GET',query:{}},res);
+  assert.equal(res.code,200);assert.equal(res.body.references.length,1);assert.equal(res.body.enrichmentComplete,true);
+  assert.deepEqual(res.body.references[0].participants,[{profile:'maximilian-werner',role:'sale'},{profile:'nico-hryn',role:'acquisition'}]);
+  assert.equal(calls.length,4);assert.ok(calls.some(u=>u.searchParams.get('expand')==='1'&&u.searchParams.get('property_ids')==='1'));
+  assert.ok(calls.every(u=>!/^\/v1\/units\/\d+$/.test(u.pathname)));
+ }finally{global.fetch=originalFetch;if(originalKey===undefined)delete process.env.PROPSTACK_PUBLIC_API_KEY;else process.env.PROPSTACK_PUBLIC_API_KEY=originalKey;}
+});
