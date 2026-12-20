@@ -102,7 +102,9 @@ async function withProxy(run) {
    if(state.propertyMode==='timeout') throw Object.assign(new Error('synthetic timeout'),{name:'TimeoutError'});
    if(u.pathname.endsWith('/property_statuses')) return Response.json([{id:7,name:'Vermarktung'}]);
    if(u.pathname.endsWith('/units')) return Response.json(state.propertyMode==='invalid-list'?{unexpected:[]}:{
-    data:['active','private-detail','invalid-detail','partial','new-price','null-detail'].includes(state.propertyMode)?[state.propertyMode==='partial'?{...listing,price:null}:listing]:[]
+    data:['active','private-detail','invalid-detail','partial','new-price','null-detail','list-without-status','both-without-status','conflicting-summary'].includes(state.propertyMode)?[state.propertyMode==='partial'?{...listing,price:null}:
+      ['list-without-status','both-without-status'].includes(state.propertyMode)?{...listing,status:undefined}:
+      state.propertyMode==='conflicting-summary'?{...listing,status:{id:8,name:'Verkauft'}}:listing]:[]
    });
    if(u.pathname.endsWith('/units/123')){
     if(state.propertyMode==='missing')return new Response(null,{status:404});
@@ -110,6 +112,7 @@ async function withProxy(run) {
     if(state.propertyMode==='null-detail')return Response.json(null);
     if(state.propertyMode==='invalid-detail')return Response.json({...listing,id:456});
     if(state.propertyMode==='partial')return Response.json({...listing,price:null});
+    if(state.propertyMode==='both-without-status')return Response.json({...listing,status:undefined});
     return Response.json(listing);
    }
    throw Error('Unexpected property URL');
@@ -181,7 +184,7 @@ test('invalid or unavailable property requests never reserve capacity',async()=>
    state.propertyMode=mode;const res=await state.call('Was ist der Preis?',propertyContext);
    assert.equal(res.statusCode,409);assert.equal(res.data.code,'PROPERTY_UNAVAILABLE');
   }
-  for(const mode of ['error','offline','timeout','inconsistent','invalid-list','invalid-detail','null-detail']){
+  for(const mode of ['error','offline','timeout','inconsistent','invalid-list','invalid-detail','null-detail','conflicting-summary']){
    state.propertyMode=mode;const res=await state.call('Was ist der Preis?',propertyContext);
    assert.equal(res.statusCode,503,mode);assert.equal(res.data.code,'PROPERTY_SERVICE_UNAVAILABLE');
    assert.match(res.data.error,/Diese Immobilie anfragen/);assert.doesNotMatch(res.data.error,/nicht mehr öffentlich verfügbar/);
@@ -283,6 +286,19 @@ test('incomplete price is not invented and previously read price is never served
   state.propertyMode='offline';
   const failure=await state.call('Was ist der Kaufpreis?',propertyContext,cookie(first));
   assert.equal(failure.statusCode,503);assert.doesNotMatch(JSON.stringify(failure.data),/150\.000/);
+  assert.equal(settlements(state.db).length,2);
+ });
+});
+
+test('filtered Propstack listings may omit the nested status without losing fresh object answers',async()=>{
+ await withProxy(async state=>{
+  let identity;
+  for(const mode of ['list-without-status','both-without-status']){
+   state.propertyMode=mode;
+   const res=await state.call('Wie hoch ist der Kaufpreis?',propertyContext,identity);
+   assert.equal(res.statusCode,200);assert.match(res.data.answer,/150\.000/);
+   identity=cookie(res);
+  }
   assert.equal(settlements(state.db).length,2);
  });
 });

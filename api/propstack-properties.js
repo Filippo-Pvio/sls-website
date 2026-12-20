@@ -41,7 +41,7 @@ async function resolvePublicStatus(key){
     normalise(status?.name)===PUBLIC_STATUS_NAME &&
     status?.nonpublic!==true
   );
-  if(matches.length!==1)throw new Error('Aktiver Vermarktungsstatus in Propstack nicht eindeutig gefunden');
+  if(matches.length!==1||!/^\d+$/.test(String(matches[0].id)))throw new Error('Aktiver Vermarktungsstatus in Propstack nicht eindeutig gefunden');
   return matches[0];
 }
 
@@ -68,7 +68,10 @@ async function listingById(id,key,statusId){
   const result=await read(`units?${query}`,key);
   if(!Array.isArray(result?.data))throw new Error('Invalid property listing response');
   return result.data.find(unit=>
-    String(unit.id)===String(id) && isPublished(unit) && String(unit.status?.id)===String(statusId)
+    String(unit.id)===String(id) && isPublished(unit) &&
+    // Propstack may omit the nested status in filtered/expanded list rows.
+    // The exact status filter is authoritative unless the payload contradicts it.
+    (unit.status?.id==null || String(unit.status.id)===String(statusId))
   )||null;
 }
 
