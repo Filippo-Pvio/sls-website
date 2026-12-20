@@ -49,7 +49,7 @@ async function load(section, kind) {
   const grid = section.querySelector(kind === 'active' ? '[data-city-active]' : '[data-city-references]');
   grid.setAttribute('aria-busy','true');
   try {
-    const endpoint = kind === 'active' ? `/api/propstack-properties?city=${encodeURIComponent(city)}&marketCity=1&per=3` : '/api/propstack-sold-references';
+    const endpoint = kind === 'active' ? `/api/propstack-properties?city=${encodeURIComponent(city)}&marketCity=1&per=3` : '/api/propstack-sold-references?cards=1';
     const response = await fetch(endpoint, {signal: AbortSignal.timeout(20000)});
     if (!response.ok) throw new Error('Feed unavailable');
     const data = await response.json();

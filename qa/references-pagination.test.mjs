@@ -64,3 +64,10 @@ test('numbered gallery validates page input and clamps a vanished last page',asy
  const result=await call({gallery:'1',page:'8'},[unit(1)]);assert.equal(result.body.page,1);assert.equal(result.body.totalPages,1);
  assert.deepEqual((await call({gallery:'1',page:'1'},[])).body,{references:[],page:1,totalPages:0});
 });
+
+test('home and city card consumers get every public card without any broker or detail lookup',async()=>{
+ const result=await call({cards:'1'},Array.from({length:29},(_,i)=>unit(i+1)));
+ assert.equal(result.code,200);assert.equal(result.body.references.length,29);
+ assert.equal(result.calls.length,2);
+ assert.ok(result.body.references.every(r=>Object.keys(r).every(k=>['id','title','city','zip','image'].includes(k))));
+});

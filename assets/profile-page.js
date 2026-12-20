@@ -86,6 +86,8 @@
         .filter((ref,index,all) => all.findIndex(other => other.id === ref.id) === index)
         .slice(0, 3);
       if (!refs.length) return;
+      // Preserve already verified profile cards when only a partial refresh succeeds.
+      if (data.enrichmentComplete === false && grid.children.length) return;
 
       const fragment = document.createDocumentFragment();
       refs.forEach(ref => fragment.append(createCard(ref)));

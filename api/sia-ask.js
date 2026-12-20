@@ -13,43 +13,58 @@ const send = (res, status, data) => {
   res.end(JSON.stringify(data));
 };
 export default async function handler(req, res) {
-  if (!siaEnabled(req)) return send(res, 404, { error: 'SIA ist hier noch nicht freigeschaltet.' });
-  if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return send(res, 405, { error: 'Nur POST erlaubt.' }); }
-  if (!(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return send(res, 415, { error: 'Bitte JSON senden.' });
+  const started=Date.now();
+  let scope='unknown';
+  const respond=(response,status,data)=>{
+    // Only fixed codes/reasons and timing; do not log questions, history or CRM data.
+    console.info(JSON.stringify({event:'sia_response',scope,status,durationMs:Math.max(0,Date.now()-started),
+      ...(data.code?{code:data.code}:{}),...(data.reason?{reason:data.reason}:{})}));
+    return send(response,status,data);
+  };
+  if (!siaEnabled(req)) return respond(res, 404, { error: 'SIA ist hier noch nicht freigeschaltet.' });
+  if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return respond(res, 405, { error: 'Nur POST erlaubt.' }); }
+  if (!(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) return respond(res, 415, { error: 'Bitte JSON senden.' });
   if (req.headers.origin) {
-    try { if (new URL(req.headers.origin).host !== req.headers.host) return send(res, 403, { error: 'Anfrage nicht erlaubt.' }); }
-    catch { return send(res, 403, { error: 'Anfrage nicht erlaubt.' }); }
+    try { if (new URL(req.headers.origin).host !== req.headers.host) return respond(res, 403, { error: 'Anfrage nicht erlaubt.' }); }
+    catch { return respond(res, 403, { error: 'Anfrage nicht erlaubt.' }); }
   }
   let body;
   try {
     if (req.body !== undefined) {
       const raw = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
-      if (Buffer.byteLength(raw) > 32768) return send(res, 413, { error: 'Anfrage zu groß.' });
+      if (Buffer.byteLength(raw) > 32768) return respond(res, 413, { error: 'Anfrage zu groß.' });
       body = JSON.parse(raw);
     } else {
       let size = 0; const chunks = [];
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 32768) return send(res, 413, { error: 'Anfrage zu groß.' });
+        if (size > 32768) return respond(res, 413, { error: 'Anfrage zu groß.' });
         chunks.push(Buffer.from(chunk));
       }
       body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     }
-  } catch { return send(res, 400, { error: 'Ungültige Anfrage.' }); }
+  } catch { return respond(res, 400, { error: 'Ungültige Anfrage.' }); }
   const question = typeof body?.question === 'string' ? body.question.trim() : '';
-  if (Buffer.byteLength(question) > 8192) return send(res, 413, { error: 'Anfrage zu groß.' });
+  if (Buffer.byteLength(question) > 8192) return respond(res, 413, { error: 'Anfrage zu groß.' });
   let history;
-  try { history = validateConversation(body?.history); } catch { return send(res, 400, { error: 'Ungültiger Gesprächskontext.' }); }
-  if (question.length < (history.length ? 1 : 3) || question.length > 1200) return send(res, 400, { error: 'Bitte eine Frage mit höchstens 1200 Zeichen eingeben.' });
+  try { history = validateConversation(body?.history); } catch { return respond(res, 400, { error: 'Ungültiger Gesprächskontext.' }); }
+  if (question.length < (history.length ? 1 : 3) || question.length > 1200) return respond(res, 400, { error: 'Bitte eine Frage mit höchstens 1200 Zeichen eingeben.' });
 
   let context = null;
   const requestedContext = body?.pageContext;
+  scope=requestedContext?.type==='property'&&!explicitCompanyQuestion(question)?'property':'general';
   if (requestedContext?.type === 'property' && !explicitCompanyQuestion(question)) {
     const propertyId = String(requestedContext.propertyId || '');
-    if (!/^\d+$/.test(propertyId)) return send(res, 400, { error: 'Ungültiger Objektkontext.' });
+    if (!/^\d+$/.test(propertyId)) return respond(res, 400, { error: 'Ungültiger Objektkontext.' });
     const result = await propertyDetailResult(propertyId);
     const property = result.status === 200 ? result.body?.items?.[0] : null;
-    if (!property) return send(res, 409, { error: 'Diese Immobilie ist nicht mehr öffentlich verfügbar.' });
+    if (!property) {
+      if ((result.status === 404 && result.body?.code === 'PROPERTY_NOT_FOUND') ||
+          (result.status === 410 && result.body?.code === 'PROPERTY_UNAVAILABLE')) {
+        return respond(res, 409, { code: 'PROPERTY_UNAVAILABLE', error: 'Diese Immobilie ist nicht mehr öffentlich verfügbar.' });
+      }
+      return respond(res, 503, { code: 'PROPERTY_SERVICE_UNAVAILABLE', error: 'Die aktuellen Informationen zu dieser Immobilie kann ich momentan leider nicht abrufen. Gerne hilft Ihnen unser zuständiger Immobilienpartner persönlich weiter. Nutzen Sie dazu einfach „Diese Immobilie anfragen“.' });
+    }
     const safeProperty = {
       id: property.id,
       reference: property.reference,
@@ -87,7 +102,7 @@ export default async function handler(req, res) {
       property: safeProperty
     };
   } else if (requestedContext?.type === 'property') {
-    if (!/^\d+$/.test(String(requestedContext.propertyId || ''))) return send(res, 400, { error: 'Ungültiger Objektkontext.' });
+    if (!/^\d+$/.test(String(requestedContext.propertyId || ''))) return respond(res, 400, { error: 'Ungültiger Objektkontext.' });
     context = { type: 'page', path: '/', title: 'SLS Immobilienpartner', heading: 'Unternehmensfrage zu SLS' };
   } else if (requestedContext?.type === 'page') {
     context = {
@@ -278,11 +293,11 @@ export default async function handler(req, res) {
   try {
     reservation = await reserveQuota(req, res);
   } catch {
-    return send(res, 503, { error: 'SIA ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut.' });
+    return respond(res, 503, { error: 'SIA ist vorübergehend nicht verfügbar. Bitte versuchen Sie es später erneut.' });
   }
   if (reservation?.blocked) {
     res.setHeader('Retry-After', String(reservation.retryAfter));
-    return send(res, 429, { code: reservation.blocked, quota: reservation.quota, error: reservation.blocked === 'daily_limit'
+    return respond(res, 429, { code: reservation.blocked, quota: reservation.quota, error: reservation.blocked === 'daily_limit'
       ? 'Sie haben heute zehn Antworten von SIA erhalten. Morgen können Sie wieder Fragen stellen. Unser Team ist weiterhin persönlich für Sie da.'
       : 'Bitte warten Sie einen Moment, bevor Sie die nächste Frage senden.' });
   }
@@ -290,7 +305,7 @@ export default async function handler(req, res) {
     const directPropertyAnswer = propertyAnswer();
     if (directPropertyAnswer) {
       const quota = await reservation?.settle(true);
-      return send(res, 200, {
+      return respond(res, 200, {
         provider: 'Wissensbasis von SLS Immobilienpartner',
         answer: directPropertyAnswer,
         sources: [],
@@ -304,7 +319,7 @@ export default async function handler(req, res) {
     // If the published listing does not contain the requested information, say so in property context.
     if (context?.type === 'property') {
       const quota = await reservation?.settle(true);
-      return send(res, 200, {
+      return respond(res, 200, {
         provider: 'Wissensbasis von SLS Immobilienpartner',
         answer: 'Dazu finde ich in den aktuell veröffentlichten Angaben zu dieser Immobilie keine eindeutige Information. Bitte nutzen Sie bei Bedarf „Diese Immobilie anfragen“ – der zuständige SLS Immobilienpartner kann die Frage direkt zum Objekt beantworten.',
         sources: [],
@@ -391,9 +406,9 @@ export default async function handler(req, res) {
       answer.reason = 'unanswered';
     }
     const quota = await reservation?.settle(kind === 'answer' && (answer.provider === 'OpenAI' || answer.sources.length > 0));
-    return send(res, 200, { ...answer, ...(quota ? { quota } : {}) });
+    return respond(res, 200, { ...answer, ...(quota ? { quota } : {}) });
   } catch {
     try { await reservation?.settle(false); } catch { /* Pending reservations expire automatically. */ }
-    return send(res, 502, { error: 'SIA konnte gerade keine Antwort abrufen. Bitte versuchen Sie es später erneut oder kontaktieren Sie Ihren SLS Immobilienpartner.' });
+    return respond(res, 502, { error: 'SIA konnte gerade keine Antwort abrufen. Bitte versuchen Sie es später erneut oder kontaktieren Sie Ihren SLS Immobilienpartner.' });
   }
 }

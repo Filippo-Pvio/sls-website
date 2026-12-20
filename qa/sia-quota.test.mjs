@@ -98,9 +98,20 @@ async function withProxy(run) {
   const u=new URL(url);
   if(u.origin==='https://api.propstack.de') {
    if(state.propertyMode==='error') return new Response(null,{status:401});
+   if(state.propertyMode==='offline') return new Response(null,{status:503});
+   if(state.propertyMode==='timeout') throw Object.assign(new Error('synthetic timeout'),{name:'TimeoutError'});
    if(u.pathname.endsWith('/property_statuses')) return Response.json([{id:7,name:'Vermarktung'}]);
-   if(u.pathname.endsWith('/units')) return Response.json({data:state.propertyMode==='active'?[listing]:[]});
-   if(u.pathname.endsWith('/units/123')) return Response.json(listing);
+   if(u.pathname.endsWith('/units')) return Response.json(state.propertyMode==='invalid-list'?{unexpected:[]}:{
+    data:['active','private-detail','invalid-detail','partial','new-price','null-detail'].includes(state.propertyMode)?[state.propertyMode==='partial'?{...listing,price:null}:listing]:[]
+   });
+   if(u.pathname.endsWith('/units/123')){
+    if(state.propertyMode==='missing')return new Response(null,{status:404});
+    if(['withdrawn','private-detail'].includes(state.propertyMode))return Response.json({...listing,status:{id:8,name:'Verkauft'}});
+    if(state.propertyMode==='null-detail')return Response.json(null);
+    if(state.propertyMode==='invalid-detail')return Response.json({...listing,id:456});
+    if(state.propertyMode==='partial')return Response.json({...listing,price:null});
+    return Response.json(listing);
+   }
    throw Error('Unexpected property URL');
   }
   assert.equal(url,'https://frag-sls.vercel.app/api/ask');
@@ -166,8 +177,15 @@ test('invalid or unavailable property requests never reserve capacity',async()=>
  await withProxy(async(state)=>{
   assert.equal((await state.call('a',propertyContext)).statusCode,400);
   assert.equal((await state.call('Was ist der Preis?',{...propertyContext,propertyId:'invalid'})).statusCode,400);
-  state.propertyMode='missing'; assert.equal((await state.call('Was ist der Preis?',propertyContext)).statusCode,409);
-  state.propertyMode='error'; assert.equal((await state.call('Was ist der Preis?',propertyContext)).statusCode,409);
+  for(const mode of ['missing','withdrawn','private-detail']){
+   state.propertyMode=mode;const res=await state.call('Was ist der Preis?',propertyContext);
+   assert.equal(res.statusCode,409);assert.equal(res.data.code,'PROPERTY_UNAVAILABLE');
+  }
+  for(const mode of ['error','offline','timeout','inconsistent','invalid-list','invalid-detail','null-detail']){
+   state.propertyMode=mode;const res=await state.call('Was ist der Preis?',propertyContext);
+   assert.equal(res.statusCode,503,mode);assert.equal(res.data.code,'PROPERTY_SERVICE_UNAVAILABLE');
+   assert.match(res.data.error,/Diese Immobilie anfragen/);assert.doesNotMatch(res.data.error,/nicht mehr öffentlich verfügbar/);
+  }
   assert.equal(state.db.calls,0); assert.equal(state.upstreamCalls,0);
  });
 });
@@ -252,5 +270,19 @@ test('property replies retain optional-quota behavior when no store is configure
    assert.equal(res.statusCode,200); assert.match(res.data.answer,/150\.000/);
    assert.equal(res.data.quota,undefined); assert.equal(state.db.calls,0);
   } finally { for(const [key,value] of Object.entries(before)) if(value!==undefined) process.env[key]=value; }
+ });
+});
+
+test('incomplete price is not invented and previously read price is never served during a failure',async()=>{
+ await withProxy(async state=>{
+  const first=await state.call('Was ist der Kaufpreis?',propertyContext);
+  assert.match(first.data.answer,/150\.000/);
+  state.propertyMode='partial';
+  const next=await state.call('Was ist der Kaufpreis?',propertyContext,cookie(first));
+  assert.equal(next.statusCode,200);assert.match(next.data.answer,/keine Angabe/);
+  state.propertyMode='offline';
+  const failure=await state.call('Was ist der Kaufpreis?',propertyContext,cookie(first));
+  assert.equal(failure.statusCode,503);assert.doesNotMatch(JSON.stringify(failure.data),/150\.000/);
+  assert.equal(settlements(state.db).length,2);
  });
 });

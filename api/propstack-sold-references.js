@@ -4,6 +4,7 @@ import {logOperationalFailure} from '../lib/operational-log.mjs';
 import {cachedCatalog} from '../lib/property-catalog.mjs';
 import {readSharedReferences,writeSharedReferences} from '../lib/shared-reference-cache.mjs';
 import {referenceDisplayItem} from '../lib/reference-display.mjs';
+import {referenceCacheScope,referenceCacheGet,referenceCacheSet,brokerDirectory,referenceRoleProjection} from '../lib/reference-broker-cache.mjs';
 const PAGE_SIZE = 100;
 const MAX_PAGES = 40;
 // Match completed sales only. Never interpret "in Vermarktung" or "reserviert" as sold.
@@ -68,6 +69,15 @@ async function soldListings(key, statusIds, ordered = false) {
   }
   throw new Error('Too many Propstack result pages for a complete selection');
 }
+
+// Home and city cards use this strict, public-only projection. They do not need CRM roles.
+const cardCatalog=cachedCatalog(async(key,status)=>{
+  const ids=new Set(status.split(','));
+  return (await soldListings(key,ids)).map(unit=>publicReference(unit,ids)).filter(Boolean)
+    .map(({id,title,city,zip,image})=>({id,title,city,zip,image}));
+});
+const roleCooldown=new Map();
+const COOLDOWN_MS=30000;
 
 // The gallery reads only the requested slice; other consumers keep the complete feed.
 const GALLERY_SIZE = 12;
@@ -149,6 +159,12 @@ async function handle(req, res) {
       return res.status(503).json({ error: 'Verkaufsstatus in Propstack nicht gefunden' });
     }
 
+    if(req.query?.cards==='1' && gallery===undefined && req.query?.display===undefined){
+      const references=await cardCatalog(key,[...soldStatusIds].sort().join(','));
+      res.setHeader('Cache-Control','public, s-maxage=900, stale-while-revalidate=1800');
+      return res.status(200).json({references});
+    }
+
     if(req.query?.display==='1'){
       const items=await displayCatalog(key,[...soldStatusIds].sort().join(','));
       res.setHeader('Cache-Control','public, s-maxage=60');
@@ -172,45 +188,86 @@ async function handle(req, res) {
     }
 
     const listings = await soldListings(key, soldStatusIds);
-    const enrichmentDeadline = Date.now() + 12000;
-    let brokersById = new Map();
+    const enrichmentStarted = Date.now();
+    const enrichmentDeadline = enrichmentStarted + 12000;
+    const scope = referenceCacheScope(key);
+    const metrics = {directoryCacheHit:0,detailCacheHits:0,detailReads:0,detailFailures:0,transientFailures:0,detailSkipped:0};
+    let brokersById = new Map(), directoryFailed=false, firstDetailError=null;
     try {
-      const brokerResult = await propstack('brokers', key, {timeoutMs:3000,deadline:enrichmentDeadline});
-      const brokers = Array.isArray(brokerResult) ? brokerResult : Array.isArray(brokerResult.data) ? brokerResult.data : [];
-      brokersById = new Map(brokers.map(broker => [String(broker.id), broker]));
+      let brokers=referenceCacheGet(scope,'directory');
+      if(brokers)metrics.directoryCacheHit++;
+      else{
+        brokers=brokerDirectory(await propstack('brokers',key,{timeoutMs:3000,deadline:enrichmentDeadline,retryTimeout:false}));
+        referenceCacheSet(scope,'directory',brokers);
+      }
+      brokersById=new Map(brokers.map(b=>[String(b.id),b]));
     } catch (error) {
+      directoryFailed=true;
       logOperationalFailure('reference_broker_list_failed',error,'warn');
     }
 
     const publicListings = [];
-    for (let i = 0; i < listings.length; i += 8) {
-      const batch = await Promise.all(listings.slice(i, i + 8).map(async unit => {
-        if (!publicReference(unit,soldStatusIds)) return null;
-        let source = unit;
-        if (Date.now() < enrichmentDeadline && (!hasReferenceRoles(unit) || (!unit.broker_id && !unit.broker?.id && !unit.broker?.name))) {
-          try {
-            const detail = await propstack('units/' + encodeURIComponent(unit.id) + '?new=1', key, {timeoutMs:3000,deadline:enrichmentDeadline});
-            if (String(detail?.id) === String(unit.id)) source = { ...unit, ...detail, status: unit.status, images: detail.images?.length ? detail.images : unit.images };
-          } catch (error) {
-            logOperationalFailure('reference_broker_details_failed',error,'warn');
-          }
-        }
-        const ref = publicReference(source, soldStatusIds);
+    let stopDetails=(roleCooldown.get(scope)||0)>Date.now();
+    if(!stopDetails)roleCooldown.delete(scope);
+    for (let i = 0; i < listings.length; i += 4) {
+      const failuresBefore=metrics.transientFailures, readsBefore=metrics.detailReads;
+      const batch = await Promise.all(listings.slice(i, i + 4).map(async unit => {
+        const ref=publicReference(unit,soldStatusIds);
         if (!ref) return null;
-        const brokerId = String(source.broker_id || source.broker?.id || ref.brokerId || '');
-        const broker = source.broker || brokersById.get(brokerId);
-        if (broker) {
-          ref.brokerId = brokerId || String(broker.id || '') || null;
-          ref.brokerName = String(broker.name || '').trim().slice(0, 100) || null;
+        let source = unit;
+        if (!hasReferenceRoles(unit) || (!unit.broker_id && !unit.broker?.id && !unit.broker?.name)) {
+          const identity=JSON.stringify(['unit',String(unit.id),String(unit.status.id),String(unit.updated_at||'')]);
+          const cached=referenceCacheGet(scope,identity);
+          if(cached){
+            metrics.detailCacheHits++;
+            source={...unit,...cached,broker_id:cached.broker_id||unit.broker_id,broker:cached.broker||unit.broker,custom_fields:{...unit.custom_fields,...cached.custom_fields}};
+          } else if(!stopDetails && Date.now()<enrichmentDeadline){
+            metrics.detailReads++;
+            try {
+              const detail = await propstack('units/' + encodeURIComponent(unit.id) + '?new=1', key, {timeoutMs:3000,deadline:enrichmentDeadline,retryTimeout:false});
+              if(String(detail?.id)!==String(unit.id)|| (detail.status?.id!=null&&String(detail.status.id)!==String(unit.status.id)))throw new Error('Invalid reference detail');
+              const projection=referenceRoleProjection(detail);
+              if(projection){
+                source={...unit,...projection,broker_id:projection.broker_id||unit.broker_id,broker:projection.broker||unit.broker,custom_fields:{...unit.custom_fields,...projection.custom_fields}};
+                // Only complete role information can be reused for an hour.
+                if(hasReferenceRoles(projection)&&(projection.broker_id||projection.broker?.id||projection.broker?.name))referenceCacheSet(scope,identity,projection);
+                else {metrics.detailFailures++;firstDetailError ||= new Error('Incomplete reference role data');}
+              } else {
+                // Incomplete enrichment is not negative-cached; preserve any known listing roles.
+                metrics.detailFailures++;
+                firstDetailError ||= new Error('Incomplete reference role data');
+              }
+            } catch (error) {
+              metrics.detailFailures++;
+              if(['TimeoutError','AbortError','TypeError'].includes(error?.name)||/^Propstack HTTP (429|5\d\d)$/.test(error?.message||''))metrics.transientFailures++;
+              firstDetailError ||= error;
+            }
+          } else metrics.detailSkipped++;
         }
-        ref.participants = referenceParticipants(source, brokersById);
+        const brokerId = String(source.broker_id || source.broker?.id || ref.brokerId || '');
+        const directoryBroker=brokersById.get(brokerId);
+        const brokerName=String(source.broker?.name || directoryBroker?.name || ref.brokerName || '').trim().slice(0,100);
+        ref.brokerId=brokerId||null;
+        ref.brokerName=brokerName||null;
+        ref.participants = referenceParticipants(source, brokersById, undefined, {allowUnknownPrimary: false});
         return ref;
       }));
       publicListings.push(...batch.filter(Boolean));
+      // If every actual lookup in a batch failed, stop optional requests for this
+      // response. Keep all valid cards and any verified warm-cache assignments.
+      const reads=metrics.detailReads-readsBefore;
+      if(reads>0&&metrics.transientFailures-failuresBefore===reads){
+        stopDetails=true;
+        if(roleCooldown.size>=64)roleCooldown.delete(roleCooldown.keys().next().value);
+        roleCooldown.set(scope,Date.now()+COOLDOWN_MS);
+      }
     }
+    if(firstDetailError)logOperationalFailure('reference_broker_details_failed',firstDetailError,'warn');
+    console.info(JSON.stringify({event:'reference_broker_enrichment',...metrics,directoryFailed,durationMs:Math.max(0,Date.now()-enrichmentStarted)}));
     const references = publicListings;
-    res.setHeader('Cache-Control', 'public, s-maxage=900, stale-while-revalidate=1800');
-    return res.status(200).json({ references });
+    // Do not retain a degraded response at the CDN for 15 minutes.
+    res.setHeader('Cache-Control',directoryFailed||metrics.detailFailures||metrics.detailSkipped?'no-store':'public, s-maxage=900, stale-while-revalidate=1800');
+    return res.status(200).json({ references, enrichmentComplete:!directoryFailed&&!metrics.detailFailures&&!metrics.detailSkipped });
   } catch (error) {
     logOperationalFailure('sold_references_failed',error);
     res.setHeader('Cache-Control', 'no-store');

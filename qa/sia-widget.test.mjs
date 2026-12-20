@@ -5,11 +5,11 @@ import { runInNewContext } from 'node:vm';
 
 const code = await readFile(new URL('../assets/sia-widget.js', import.meta.url), 'utf8');
 
-async function fixture(withViewport = true, mobile = true, sources = [], reply = null, dialogue = false) {
+async function fixture(withViewport = true, mobile = true, sources = [], reply = null, dialogue = false, property = false) {
   function element() {
     const listeners = new Map(), properties = new Map(), priorities = new Map(), attributes = new Map();
     return {
-      listeners, properties, attributes, classList: { add() {} }, focusCalls: [], value: '', scrollTop: 0,
+      listeners, properties, attributes, classList: { add() {}, toggle() {} }, focusCalls: [], value: '', scrollTop: 0,
       addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
       removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
       emit(type, event = {}) { listeners.get(type)?.forEach(fn => fn(event)); },
@@ -46,9 +46,9 @@ async function fixture(withViewport = true, mobile = true, sources = [], reply =
     cancelAnimationFrame(id) { frames.delete(id); },
   });
   await runInNewContext(code, {
-    window,location:{pathname:'/kontakt/'},
-    document: { title:'SLS Test',querySelector: () => null, createElement: tag => tag === 'sls-sia' ? ({ attachShadow: () => root }) : element(), body },
-    fetch: async (url, options) => { if(options?.body) requests.push(JSON.parse(options.body)); return { ok: url === '/api/sia-config' || !reply?.code, status: reply?.code ? 429 : 200, json: async () => url === '/api/sia-config' ? { enabled: true, dailyLimit: 10, dialogueEnabled: dialogue } : reply || { provider: 'OpenAI', answer: 'Antwort', sources } }; },
+    window,location:{pathname:property?'/immobilien/123/':'/kontakt/'},
+    document: { title:'SLS Test',querySelector: selector => property&&selector==='#pp-server-data'?{textContent:JSON.stringify({status:200,property:{id:123,title:'Testobjekt'}})}:null, createElement: tag => tag === 'sls-sia' ? ({ attachShadow: () => root }) : element(), body },
+    fetch: async (url, options) => { if(options?.body) requests.push(JSON.parse(options.body)); return { ok: url === '/api/sia-config' || !reply?.code, status: reply?.status || (reply?.code ? 429 : 200), json: async () => url === '/api/sia-config' ? { enabled: true, dailyLimit: 10, dialogueEnabled: dialogue } : reply || { provider: 'OpenAI', answer: 'Antwort', sources } }; },
     AbortController, setTimeout, clearTimeout,
   });
   return { get, root, body, scrollCalls, requests, suggestions, viewport, window, frames, flush() { for (const [key, fn] of frames) { frames.delete(key); fn(); } } };
@@ -268,4 +268,15 @@ test('updated Google profile links are accepted only on the supported Google hos
  const unsafe=await fixture(true,true,[{number:1,title:'SLS',sourceType:'website',url:'/',references:['https://share.google.evil.example/profile','https://www.google.com@evil.example/maps/']}]);
  unsafe.get('textarea').value='Google Bewertungen';await [...unsafe.get('form').listeners.get('submit')][0]({preventDefault(){}});
  assert.equal(unsafe.get('.source-list').children[0].children.length,2);
+});
+
+test('property technical and withdrawn notices are shown verbatim without becoming answers or changing quota',async()=>{
+ for(const [status,code,error] of [[503,'PROPERTY_SERVICE_UNAVAILABLE','Die aktuellen Informationen kann ich momentan nicht abrufen. Diese Immobilie anfragen.'],[409,'PROPERTY_UNAVAILABLE','Diese Immobilie ist nicht mehr öffentlich verfügbar.']]){
+  const reply={status,code,error};const f=await fixture(true,true,[],reply,true,true);
+  f.get('.launch').emit('click');f.get('textarea').value='Was kostet diese Immobilie?';
+  await [...f.get('form').listeners.get('submit')][0]({preventDefault(){}});
+  assert.equal(f.requests[0].pageContext.type,'property');assert.equal(f.get('.status').textContent,error);
+  assert.equal(f.get('.result').hidden,true);assert.equal(f.get('textarea').value,'Was kostet diese Immobilie?');
+  assert.equal(f.get('.send').disabled,false);
+ }
 });

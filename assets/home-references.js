@@ -95,7 +95,7 @@
     if (loaded) return;
     loaded = true;
     try {
-      const response = await fetch('/api/propstack-sold-references', {
+      const response = await fetch('/api/propstack-sold-references?cards=1', {
         signal: AbortSignal.timeout(15000)
       });
       if (!response.ok) return;

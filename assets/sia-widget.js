@@ -363,6 +363,14 @@
           : 'Bitte warten Sie einen Moment, bevor Sie die nächste Frage senden.';
         return;
       }
+      if (pageContext?.type === 'property' &&
+          ((response.status === 503 && data.code === 'PROPERTY_SERVICE_UNAVAILABLE') ||
+           (response.status === 409 && data.code === 'PROPERTY_UNAVAILABLE')) &&
+          typeof data.error === 'string') {
+        // A service notice is not an answer, and does not enter the conversation or quota.
+        status.textContent = data.error;
+        return;
+      }
       if (!response.ok) throw new Error('Unavailable');
       if (!['OpenAI', 'Wissensbasis von SLS Immobilienpartner'].includes(data.provider) || typeof data.answer !== 'string' || !Array.isArray(data.sources)) throw new Error('Invalid response');
       $('.question').textContent = question;

@@ -61,3 +61,36 @@ test('the timeout remains active while the response body is being read',()=>fixt
 test('foreign provider URLs are rejected before fetching',()=>fixture(async()=>{throw Error('Must not fetch');},async()=>{
  for(const path of ['https://foreign.example/units','../../private'])await assert.rejects(readPublicPropstack(path,'fixture'),/Invalid provider path/);
 }));
+
+test('concurrent identical reads join, completed results are never cached and API keys stay isolated',async()=>{
+ let calls=0;
+ await fixture(async()=>{calls++;await new Promise(r=>setTimeout(r,15));return Response.json({data:[]});},async()=>{
+  await Promise.all(Array.from({length:12},()=>readPublicPropstack('units?page=1','fixture')));
+  assert.equal(calls,1);
+  await readPublicPropstack('units?page=1','fixture');assert.equal(calls,2);
+  await Promise.all([readPublicPropstack('units?page=1','fixture'),readPublicPropstack('units?page=1','other')]);
+  assert.equal(calls,4);
+ });
+});
+test('distinct reads respect the per-instance concurrency limit',async()=>{
+ let active=0,peak=0,calls=0;
+ await fixture(async()=>{active++;peak=Math.max(peak,active);calls++;await new Promise(r=>setTimeout(r,10));active--;return Response.json({data:[]});},async()=>{
+  await Promise.all(Array.from({length:24},(_,i)=>readPublicPropstack('units/'+i,'fixture')));
+  assert.equal(calls,24);assert.equal(peak,6);
+ });
+});
+test('optional timeouts do not replay and caller deadline bounds an in-flight join',async()=>{
+ let calls=0;
+ await fixture(async(_,{signal})=>{calls++;return await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>resolve(Response.json({data:[]})),45);
+  signal.addEventListener('abort',()=>{clearTimeout(timer);reject(Object.assign(new Error('timeout'),{name:'AbortError'}));},{once:true});
+ });},async()=>{
+  await assert.rejects(readPublicPropstack('units/1','fixture',{timeoutMs:10,retryTimeout:false}));assert.equal(calls,1);
+  const first=withPublicReadBudget(()=>readPublicPropstack('units','fixture'),1000);
+  await assert.rejects(withPublicReadBudget(()=>readPublicPropstack('units','fixture'),10),/read_timeout/);
+  await first;assert.equal(calls,2);
+ });
+});
+test('a successful JSON null does not masquerade as a provider 404',()=>fixture(async()=>Response.json(null),async()=>{
+ await assert.rejects(readPublicPropstack('units/1','fixture',{allowMissing:true}),/Invalid Propstack response/);
+}));

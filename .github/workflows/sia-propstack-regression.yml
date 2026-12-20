@@ -1,0 +1,55 @@
+name: SIA and Propstack stability regression
+on:
+  pull_request:
+    paths:
+      - 'api/sia-ask.js'
+      - 'api/propstack-properties.js'
+      - 'api/propstack-sold-references.js'
+      - 'api/lib/sia-quota.js'
+      - 'lib/public-propstack-read.mjs'
+      - 'lib/reference-broker-cache.mjs'
+      - 'lib/profile-reference-roles.mjs'
+      - 'assets/sia-widget.js'
+      - 'assets/home-references.js'
+      - 'assets/city-properties.js'
+      - 'assets/profile-page.js'
+      - 'qa/**'
+      - '.github/workflows/sia-propstack-regression.yml'
+  workflow_dispatch:
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: >-
+          node --test
+          qa/public-propstack-read.test.mjs
+          qa/sia-api.test.mjs
+          qa/sia-quota.test.mjs
+          qa/sia-widget.test.mjs
+          qa/reference-broker-cache.test.mjs
+          qa/reference-budget.test.mjs
+          qa/references-pagination.test.mjs
+          qa/profile-reference-roles.test.mjs
+          qa/property-page.test.mjs
+          qa/property-filters.test.mjs
+          qa/reference-cache.test.mjs
+          qa/shared-reference-cache.test.mjs
+          qa/operational-log.test.mjs
+  mobile:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install --ignore-scripts
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright test --config=qa/sia-propstack-playwright.config.mjs
