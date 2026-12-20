@@ -48,7 +48,7 @@ test('sparse pages are bounded and keep a cursor so remaining public entries sta
  const next=await call({gallery:'1',cursor:'9:0'},units);assert.equal(next.body.references.length,12);
 });
 test('legacy consumers still receive the complete feed with broker names',async()=>{
- const r=await call({},Array.from({length:29},(_,i)=>unit(i+1)));assert.equal(r.body.references.length,29);assert.equal(r.body.references[0].brokerName,'SLS');assert(!Object.hasOwn(r.body,'nextCursor'));assert(r.calls.some(x=>x.pathname.endsWith('brokers')));
+ const r=await call({},Array.from({length:29},(_,i)=>unit(i+1)));assert.equal(r.body.references.length,29);assert.equal(r.body.references[0].brokerName,'SLS');assert(!Object.hasOwn(r.body,'nextCursor'));assert(r.calls.some(x=>x.pathname.endsWith('brokers')));assert(r.calls.filter(x=>x.pathname.endsWith('/units')).every(x=>x.searchParams.get('expand')==='1'));
 });
 
 test('numbered gallery pages count only public references and allow direct last-page access',async()=>{
@@ -69,5 +69,6 @@ test('home and city card consumers get every public card without any broker or d
  const result=await call({cards:'1'},Array.from({length:29},(_,i)=>unit(i+1)));
  assert.equal(result.code,200);assert.equal(result.body.references.length,29);
  assert.equal(result.calls.length,2);
+ assert.ok(result.calls.every(x=>!x.searchParams.has('expand')));
  assert.ok(result.body.references.every(r=>Object.keys(r).every(k=>['id','title','city','zip','image'].includes(k))));
 });

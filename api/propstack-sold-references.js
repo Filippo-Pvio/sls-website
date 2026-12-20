@@ -41,7 +41,7 @@ function publicReference(unit, soldStatusIds) {
   return { id: String(unit.id), title, city, zip: zip || null, image, brokerName: brokerName || null, brokerId: brokerId || null };
 }
 
-async function soldListings(key, statusIds, ordered = false) {
+async function soldListings(key, statusIds, ordered = false, expanded = false) {
   const units = [];
   const seen = new Set();
   for (let page = 1; page <= MAX_PAGES; page++) {
@@ -51,6 +51,7 @@ async function soldListings(key, statusIds, ordered = false) {
       per: String(PAGE_SIZE), page: String(page)
     });
     if (ordered) { query.set('sort_by','unit_id.raw'); query.set('order','asc'); }
+    if (expanded) query.set('expand','1');
     const response = await propstack(`units?${query}`, key);
     if (!Array.isArray(response.data)) throw new Error('Propstack listing format changed');
     for (const unit of response.data) {
@@ -187,11 +188,13 @@ async function handle(req, res) {
       return res.status(200).json(result);
     }
 
-    const listings = await soldListings(key, soldStatusIds);
+    // The expanded list shape is already used by the active-property reader.
+    // Request it only for team profiles, never for card-only consumers.
+    const listings = await soldListings(key, soldStatusIds, false, true);
     const enrichmentStarted = Date.now();
     const enrichmentDeadline = enrichmentStarted + 12000;
     const scope = referenceCacheScope(key);
-    const metrics = {directoryCacheHit:0,detailCacheHits:0,detailReads:0,detailFailures:0,transientFailures:0,detailSkipped:0};
+    const metrics = {directoryCacheHit:0,detailCacheHits:0,detailReads:0,detailFailures:0,transientFailures:0,budgetFailures:0,detailSkipped:0};
     let brokersById = new Map(), directoryFailed=false, firstDetailError=null;
     try {
       let brokers=referenceCacheGet(scope,'directory');
@@ -221,7 +224,7 @@ async function handle(req, res) {
           if(cached){
             metrics.detailCacheHits++;
             source={...unit,...cached,broker_id:cached.broker_id||unit.broker_id,broker:cached.broker||unit.broker,custom_fields:{...unit.custom_fields,...cached.custom_fields}};
-          } else if(!stopDetails && Date.now()<enrichmentDeadline){
+          } else if(!stopDetails && enrichmentDeadline-Date.now()>=500){
             metrics.detailReads++;
             try {
               const detail = await propstack('units/' + encodeURIComponent(unit.id) + '?new=1', key, {timeoutMs:3000,deadline:enrichmentDeadline,retryTimeout:false});
@@ -239,8 +242,12 @@ async function handle(req, res) {
               }
             } catch (error) {
               metrics.detailFailures++;
-              if(['TimeoutError','AbortError','TypeError'].includes(error?.name)||/^Propstack HTTP (429|5\d\d)$/.test(error?.message||''))metrics.transientFailures++;
-              firstDetailError ||= error;
+              if(['TimeoutError','AbortError'].includes(error?.name)&&Date.now()>=enrichmentDeadline-10){
+                metrics.budgetFailures++;
+              }else{
+                if(['TimeoutError','AbortError','TypeError'].includes(error?.name)||/^Propstack HTTP (429|5\d\d)$/.test(error?.message||''))metrics.transientFailures++;
+                firstDetailError ||= error;
+              }
             }
           } else metrics.detailSkipped++;
         }

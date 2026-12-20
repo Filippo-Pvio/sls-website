@@ -204,7 +204,9 @@ async function detailResponse(id,key,status,res){
       if(!summary)return await unavailableResponse(id,key,status.id,res);
 
       const detail=await readMaybe(`units/${encodeURIComponent(id)}?new=1`,key);
-      if(detail===null)return notFound(res);
+      // A filtered public row and a missing detail contradict each other.
+      // Do not claim removal on an inconsistent provider snapshot.
+      if(detail===null)throw new Error('Inconsistent public property detail');
       if(String(detail?.id)!==String(id))throw new Error('Invalid property detail');
       if(explicitlyUnavailable(detail,status.id))return withdrawn(res);
 
