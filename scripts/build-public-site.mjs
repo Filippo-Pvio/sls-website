@@ -34,15 +34,6 @@ await buildTrackingQa({root,output});
 const {buildMetaReview}=await import('./build-meta-review.mjs');
 await buildMetaReview({output});
 
-if(process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'preview/rechner-direktstart-20261221'){
- const file=path.join(output,'assets/privacy-consent.js');
- const policy=path.join(output,'datenschutz/index.html');
- const code=await readFile(file,'utf8'), html=await readFile(policy,'utf8');
- const intro="<p>Sie entscheiden, ob Sie nur einen Rechner über die Schaltfläche am jeweiligen Inhalt oder beide über die Kategorie „Bewertungs- und Finanzierungsrechner“ freigeben. Erst dann verbindet sich Ihr Browser mit dem jeweiligen Anbieter. Grundlage ist Ihre Einwilligung nach Art. 6 Abs. 1 Buchst. a DSGVO und für optionale Zugriffe auf Ihr Gerät nach § 25 Abs. 1 TDDDG. Sie können die Freigabe jederzeit in den Datenschutzeinstellungen widerrufen oder eine Einzelaktivierung durch Neuladen der Seite beenden.</p>";
- if(!code.includes('const autoDemo = false;') || !html.includes(intro)) throw Error('Preview privacy text mismatch');
- await writeFile(file,code.replace('const autoDemo = false;', 'const autoDemo = true;'));
- await writeFile(policy,html.replace(intro,"<p><strong>Testversion mit automatischem Start.</strong> Auf der Seite Immobilienbewertung verbindet sich Ihr Browser sofort mit PriceHubble und Cloudflare, auf der Finanzierungsseite mit Justhome. Das geschieht vor der Auswahl im Banner und auch bei „Nur notwendige“. Die Anbieter erhalten IP-Adresse und Browserdaten. Die rechtliche Prüfung dieses automatischen Starts ist offen. Die Kategorie „Weitere eingebettete Rechner“ steuert nur die übrigen Einbettungen, etwa in Exposés. Diese laden nach Einwilligung gemäß Art. 6 Abs. 1 Buchst. a DSGVO und bei optionalen Gerätezugriffen gemäß § 25 Abs. 1 TDDDG.</p>").replaceAll('„Bewertungs- und Finanzierungsrechner“','„Weitere eingebettete Rechner“'));
-}
 {
  await Promise.all(['guoSI4VrK8E','maZwZ6Rzwpk'].map(async id=>{
   for(const size of ['maxresdefault','hqdefault']){
