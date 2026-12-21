@@ -12,3 +12,11 @@ body > main > section.section.section-dark .privacy-placeholder p{color:#26353c!
 
 /* Initial focus announces the dialog heading without highlighting a decision. */
 .privacy-dialog #privacy-title:focus{outline:none}
+
+.privacy-placeholder.sls-direct{box-sizing:border-box;overflow:auto;justify-content:safe center;padding:clamp(10px,2vw,24px);gap:9px;background:linear-gradient(135deg,#fff,#edf4f6);border:1px solid #d5e3e7;border-radius:14px}
+.privacy-placeholder.sls-direct strong{font:600 clamp(17px,2vw,23px)/1.2 "Playfair Display",Georgia,serif}
+.privacy-placeholder.sls-direct p{font:500 12px/1.45 Raleway,Arial,sans-serif;max-width:390px}
+.privacy-placeholder.sls-direct p a{font:inherit;color:inherit}
+.privacy-placeholder.sls-direct .privacy-button{border:0;border-radius:32px;background:#365d6c;color:white;padding:11px 18px;font:700 13px/1.35 Raleway,Arial,sans-serif;cursor:pointer;flex:none}
+.privacy-placeholder.sls-direct .privacy-button:hover{background:#263f49}
+.privacy-placeholder.sls-direct .privacy-button:focus-visible{outline:3px solid #ff596f;outline-offset:3px}

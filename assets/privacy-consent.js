@@ -45,6 +45,22 @@
     } catch { /* Unknown embedded providers require media permission. */ }
     return 'media';
   }
+  // Only the dedicated Vercel preview build enables this experiment.
+  const preview = false;
+  function presentation(category, element) {
+    const src = element.dataset.consentSrc || element.dataset.externalSrc || '';
+    let host = '';
+    try { host = new URL(src, location.href).hostname; } catch {}
+    if (category === 'tools' && (element.id === 'fisher-widget' || element.id === 'pp-fisher-widget' || host.endsWith('.pricehubble.com'))) return ['PriceHubble','Immobilienwert ermitteln'];
+    if (host.endsWith('.justhome.com')) return ['Justhome',host.startsWith('budget-') ? 'Budget berechnen' : 'Finanzierung berechnen'];
+    if (category === 'maps') return [host.includes('openstreetmap') ? 'OpenStreetMap' : 'Google Maps','Karte anzeigen'];
+    if (host.includes('youtube')) return ['YouTube','Video abspielen'];
+    if (host.includes('instagram')) return ['Instagram','Reel ansehen'];
+    if (host.includes('immobilienscout24')) return ['ImmoScout24','Bewertungen ansehen'];
+    if (host.includes('immowelt')) return ['Immowelt','Bewertungen ansehen'];
+    if (host === 'tour.sls.de' || host.includes('ogulo')) return ['Ogulo','360°-Rundgang starten'];
+    return [host || categories[category][0],'Inhalt anzeigen'];
+  }
   function notice(category, title) {
     const box = document.createElement('div'); box.className = 'privacy-placeholder';
     const heading = document.createElement('strong'); heading.textContent = title || categories[category][0];
@@ -57,17 +73,42 @@
     if (element.dataset.consentMounted) return;
     element.dataset.consentMounted = category;
     const placeholder = notice(category, element.title);
+    const [provider, label] = presentation(category, element);
+    let once = false;
+    const auto = preview && category === 'tools' && (
+      (element.id === 'fisher-widget' && /^\/immobilienbewertung\/?$/.test(location.pathname)) ||
+      (provider === 'Justhome' && /^\/finanzierung\/?$/.test(location.pathname)));
+    const enabled = () => allowed(category) || once || (auto && !choice);
+    if (preview) {
+      const button = placeholder.querySelector('button').cloneNode(false);
+      button.textContent = label;
+      placeholder.querySelector('button').replaceWith(button);
+      placeholder.querySelector('strong').textContent = provider;
+      const note = placeholder.querySelector('p');
+      note.textContent = 'Mit dem Klick stimmen Sie zu, dass ' + provider + ' Ihre IP-Adresse und Browserdaten erhält und ggf. Cookies setzt. ';
+      const link = document.createElement('a');
+      link.href = '/datenschutz/'; link.textContent = 'Datenschutz'; link.style.textDecoration = 'underline';
+      note.append(link);
+      button.addEventListener('click', () => {
+        once = true;
+        record.sync();
+        element.focus({preventScroll:true});
+      });
+      placeholder.classList.add('sls-direct');
+    }
     const record = {category, element, placeholder, active:false, start, stop}; mounts.add(record);
     const sync = () => {
       if (!element.isConnected) return;
-      if (allowed(category)) {
+      if (enabled()) {
         placeholder.remove(); element.hidden = false;
-        if (!record.active) { record.active = true; Promise.resolve().then(() => { if (allowed(category) && element.isConnected) return start(() => allowed(category) && element.isConnected); }).catch(() => { element.hidden = true; placeholder.querySelector('p').textContent = 'Der Inhalt konnte nicht geladen werden. Bitte versuchen Sie es später erneut oder kontaktieren Sie uns.'; element.before(placeholder); }); }
+        if (!record.active) { record.active = true; Promise.resolve().then(() => { if (enabled() && element.isConnected) return start(() => enabled() && element.isConnected); }).catch(() => { element.hidden = true; placeholder.querySelector('p').textContent = 'Der Inhalt konnte nicht geladen werden. Bitte versuchen Sie es später erneut oder kontaktieren Sie uns.'; element.before(placeholder); }); }
       } else {
         if (record.active) { stop(); record.active = false; }
         element.hidden = true; if (!placeholder.isConnected) element.before(placeholder);
       }
     };
+    record.temporary = () => record.active && !allowed(category);
+    record.reset = () => { once = false; };
     record.sync = sync; sync(); return record;
   }
   function frame(element, src) {
@@ -90,14 +131,14 @@
   function close() { if (!dialog?.open) return; dialog.close(); document.body.classList.remove('privacy-dialog-open'); previousFocus?.focus?.({preventScroll:true}); }
   function save(values) {
     if(!values.marketing)values.metaMatching=false;
-    const revoked = Object.keys(categories).some(key => allowed(key) && !values[key]);
+    const revoked = [...mounts].some(r => r.temporary?.() && !values[r.category]) || Object.keys(categories).some(key => allowed(key) && !values[key]);
     choice = {version:VERSION, at:Date.now(), ...Object.fromEntries(Object.keys(categories).map(key => [key, values[key] === true]))};
     try { localStorage.setItem(KEY, JSON.stringify(choice)); } catch { /* Choice works in this tab even when persistent storage is blocked. */ }
     if (!choice.comfort) {
       try { for (let i=sessionStorage.length-1;i>=0;i--) { const key=sessionStorage.key(i); if (/^(sls-(home-magazine|home-reference|profile-magazine|sia-quickbar)|sls\.(?:city\.references\.|home\.references\.))/.test(key)) sessionStorage.removeItem(key); } } catch {}
     }
     const saved=syncMeta(true);
-    close(); mounts.forEach(record => record.sync()); window.dispatchEvent(new CustomEvent('sls:consent-change',{detail:{...choice}}));
+    close(); mounts.forEach(record => { record.reset?.(); record.sync(); }); window.dispatchEvent(new CustomEvent('sls:consent-change',{detail:{...choice}}));
     // A full reload also stops SDK-created requests, maps and scripts. Third-party cookies cannot be deleted by SLS.
     if (revoked) saved.finally(()=>location.reload());
   }

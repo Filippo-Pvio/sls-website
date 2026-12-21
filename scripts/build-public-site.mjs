@@ -33,3 +33,10 @@ const {buildTrackingQa}=await import('./build-tracking-qa.mjs');
 await buildTrackingQa({root,output});
 const {buildMetaReview}=await import('./build-meta-review.mjs');
 await buildMetaReview({output});
+
+if(process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'preview/rechner-direktstart-20261221'){
+ const file=path.join(output,'assets/privacy-consent.js');
+ const code=await readFile(file,'utf8');
+ if(!code.includes('const preview = false;')) throw Error('Missing direct start preview switch');
+ await writeFile(file,code.replace('const preview = false;', 'const preview = true;'));
+}
