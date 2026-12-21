@@ -39,4 +39,17 @@ if(process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF ===
  const code=await readFile(file,'utf8');
  if(!code.includes('const preview = false;')) throw Error('Missing direct start preview switch');
  await writeFile(file,code.replace('const preview = false;', 'const preview = true;'));
+
+ await Promise.all(['guoSI4VrK8E','maZwZ6Rzwpk'].map(async id=>{
+  for(const size of ['maxresdefault','hqdefault']){
+   try{
+    const res=await fetch('https://i.ytimg.com/vi/'+id+'/'+size+'.jpg',{signal:AbortSignal.timeout(4500)});
+    if(!res.ok || !res.headers.get('content-type')?.startsWith('image/jpeg'))continue;
+    const bytes=Buffer.from(await res.arrayBuffer());
+    if(bytes.length>2000 && bytes.length<5242880){
+     await writeFile(path.join(output,'assets/images/videos',id+'.jpg'),bytes);return;
+    }
+   }catch{}
+  }
+ }));
 }

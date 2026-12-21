@@ -74,11 +74,11 @@
     element.dataset.consentMounted = category;
     const placeholder = notice(category, element.title);
     const [provider, label] = presentation(category, element);
-    let once = false;
+    let once = preview && played.has(element);
     const auto = preview && category === 'tools' && (
       (element.id === 'fisher-widget' && /^\/immobilienbewertung\/?$/.test(location.pathname)) ||
       (provider === 'Justhome' && /^\/finanzierung\/?$/.test(location.pathname)));
-    const enabled = () => allowed(category) || once || (auto && !choice);
+    const enabled = () => allowed(category) || once || auto;
     if (preview) {
       const button = placeholder.querySelector('button').cloneNode(false);
       button.textContent = label;
@@ -95,6 +95,22 @@
         element.focus({preventScroll:true});
       });
       placeholder.classList.add('sls-direct');
+      const source = element.dataset.consentSrc || element.dataset.externalSrc || '';
+      const reel = source.match(/instagram\.com\/reel\/([\w-]{11})\//)?.[1];
+      const video = source.match(/youtube(?:-nocookie)?\.com\/embed\/([\w-]{11})/)?.[1];
+      if (reel || video) {
+        const cover = document.createElement('img');
+        cover.alt = ''; cover.loading = 'lazy';
+        cover.onload = () => placeholder.classList.add('has-poster');
+        cover.onerror = () => cover.remove();
+        cover.src = reel ? '/assets/videos/schaufenster/'+reel+'.jpg' : '/assets/images/videos/'+video+'.jpg';
+        placeholder.prepend(cover);
+        placeholder.classList.add('sls-poster');
+        button.setAttribute('aria-label',label+' – '+provider);
+        button.textContent = '▶';
+        note.textContent = 'Mit dem Klick erlauben Sie '+provider+' den Empfang von IP- und Browserdaten sowie ggf. Cookies. ';
+        note.append(link);
+      }
     }
     const record = {category, element, placeholder, active:false, start, stop}; mounts.add(record);
     const sync = () => {
@@ -107,11 +123,20 @@
         element.hidden = true; if (!placeholder.isConnected) element.before(placeholder);
       }
     };
-    record.temporary = () => record.active && !allowed(category);
+    record.temporary = () => !auto && record.active && !allowed(category);
     record.reset = () => { once = false; };
     record.sync = sync; sync(); return record;
   }
+  const played = new WeakSet();
+  let videoClick = false;
+  const videoSelector = '[data-home-interview-play],[data-home-roomtour-play],[data-interview-play],[data-video-id],.sell-video-play';
+  if (preview) document.addEventListener('click', event => {
+    if (!event.isTrusted || !event.target.closest?.(videoSelector)) return;
+    videoClick = true;
+    setTimeout(() => { videoClick = false; },0);
+  },true);
   function frame(element, src) {
+    if (preview && videoClick && src.startsWith('https://www.youtube-nocookie.com/embed/')) played.add(element);
     element.dataset.consentSrc = src;
     if (element.isConnected) prepare(element.parentElement);
     return element;
@@ -120,7 +145,7 @@
     if (!root?.querySelectorAll) return;
     root.querySelectorAll('img[data-consent-image]:not([data-consent-mounted])').forEach(element => {
       element.dataset.consentMounted = 'media';
-      const record = {sync(){element.src = allowed('media') ? element.dataset.consentImage : '/assets/images/magazin/dennis.jpg';}};
+      const record = {sync(){element.src = preview && element.dataset.consentImage.includes('/vi/-Pby-CF9f04/') ? '/assets/images/videos/-Pby-CF9f04.jpg' : allowed('media') ? element.dataset.consentImage : '/assets/images/magazin/dennis.jpg';}};
       mounts.add(record); record.sync();
     });
     root.querySelectorAll('iframe[data-external-src],iframe[data-consent-src]').forEach(element => {
@@ -151,8 +176,26 @@
     const target = category ? dialog.querySelector(`[name="${category}"]`) : dialog.querySelector('#privacy-title'); target.focus({preventScroll:true});
   }
   function ready() {
+    if (preview) {
+      categories.tools[0] = 'Weitere eingebettete Rechner';
+      categories.tools[1] = 'Auf den Hauptseiten für Bewertung und Finanzierung starten PriceHubble bzw. Justhome in dieser Vorschau immer. Diese Auswahl betrifft nur weitere Einbettungen.';
+      document.querySelectorAll(videoSelector).forEach(play => {
+        const id = play.dataset.videoId || play.dataset.interviewPlay || (play.hasAttribute('data-home-roomtour-play') ? 'guoSI4VrK8E' : play.hasAttribute('data-home-interview-play') ? 'o0hvSO41MOI' : '-Pby-CF9f04');
+        const image = play.querySelector('img');
+        if (image && /^[\w-]{11}$/.test(id)) {
+          const previous = image.getAttribute('src');
+          image.addEventListener('error',()=>{if(previous) image.src=previous;},{once:true});
+          image.src='/assets/images/videos/'+id+'.jpg';
+        }
+        play.setAttribute('aria-label',(play.getAttribute('aria-label') || 'Video abspielen')+' · YouTube wird geladen');
+        const info=document.createElement('span');
+        info.className='sls-video-info';
+        info.textContent='▶  Mit Klick YouTube laden';
+        play.append(info);
+      });
+    }
     dialog = document.createElement('dialog'); dialog.className = 'privacy-dialog'; dialog.setAttribute('aria-labelledby','privacy-title');
-    dialog.innerHTML = `<div class="privacy-dialog-content"><button type="button" class="privacy-close" aria-label="Datenschutzeinstellungen schließen">×</button><p class="privacy-kicker">Ihre Entscheidung</p><h2 id="privacy-title" tabindex="-1" autofocus>Datenschutzeinstellungen</h2><p>Wir verwenden notwendige Speichertechniken für Sicherheit und von Ihnen angeforderte Funktionen. Zusätzliche Inhalte und optionale Speicherung aktivieren wir nur mit Ihrer Zustimmung. Sie können die Website auch ohne diese nutzen.</p><details data-privacy-details><summary>Auswahl und Anbieter ansehen</summary><div class="privacy-option"><strong>Notwendige Funktionen · immer aktiv</strong><p>Ihre Datenschutzauswahl, Missbrauchsschutz für SIA sowie ausdrücklich angeforderte Favoriten und freiwillig gespeicherte Verkaufscheck-Fortschritte. Weitere Informationen und Fristen stehen in unserer Datenschutzerklärung.</p></div>${Object.entries(categories).map(([key,[label,description]]) => `<label class="privacy-option"><span><input type="checkbox" name="${key}" aria-label="${label}"><strong>${label}</strong></span><p>${description}</p></label>`).join('')}</details><p class="privacy-links"><a href="/datenschutz/">Datenschutzerklärung und Speicherfristen</a></p><div class="privacy-actions"><button type="button" class="privacy-button" data-privacy-reject>Nur notwendige</button><button type="button" class="privacy-button" data-privacy-save>Auswahl speichern</button><button type="button" class="privacy-button" data-privacy-accept>Alle akzeptieren</button></div><p class="privacy-footnote">Auswahl für bis zu sechs Monate auf diesem Gerät. Jederzeit über „Datenschutzeinstellungen“ im Footer änderbar.</p></div>`;
+    dialog.innerHTML = `<div class="privacy-dialog-content"><button type="button" class="privacy-close" aria-label="Datenschutzeinstellungen schließen">×</button><p class="privacy-kicker">Ihre Entscheidung</p><h2 id="privacy-title" tabindex="-1" autofocus>Datenschutzeinstellungen</h2><p>Wir verwenden notwendige Speichertechniken für Sicherheit und von Ihnen angeforderte Funktionen. ${preview ? 'Vorschau: Auf den Seiten Immobilienbewertung und Finanzierung laden die Rechner auch bei „Nur notwendige“. Dabei werden Verbindungsdaten an PriceHubble bzw. Justhome übertragen.' : 'Zusätzliche Inhalte und optionale Speicherung aktivieren wir nur mit Ihrer Zustimmung.'} Sie können die Website auch ohne diese nutzen.</p><details data-privacy-details><summary>Auswahl und Anbieter ansehen</summary><div class="privacy-option"><strong>Notwendige Funktionen · immer aktiv</strong><p>Ihre Datenschutzauswahl, Missbrauchsschutz für SIA sowie ausdrücklich angeforderte Favoriten und freiwillig gespeicherte Verkaufscheck-Fortschritte. Weitere Informationen und Fristen stehen in unserer Datenschutzerklärung.</p></div>${Object.entries(categories).map(([key,[label,description]]) => `<label class="privacy-option"><span><input type="checkbox" name="${key}" aria-label="${label}"><strong>${label}</strong></span><p>${description}</p></label>`).join('')}</details><p class="privacy-links"><a href="/datenschutz/">Datenschutzerklärung und Speicherfristen</a></p><div class="privacy-actions"><button type="button" class="privacy-button" data-privacy-reject>Nur notwendige</button><button type="button" class="privacy-button" data-privacy-save>Auswahl speichern</button><button type="button" class="privacy-button" data-privacy-accept>Alle akzeptieren</button></div><p class="privacy-footnote">Auswahl für bis zu sechs Monate auf diesem Gerät. Jederzeit über „Datenschutzeinstellungen“ im Footer änderbar.</p></div>`;
     document.body.append(dialog);
     dialog.querySelector('[data-privacy-reject]').addEventListener('click',()=>save({}));
     dialog.querySelector('[data-privacy-accept]').addEventListener('click',()=>save(Object.fromEntries(Object.keys(categories).map(key=>[key,true]))));
