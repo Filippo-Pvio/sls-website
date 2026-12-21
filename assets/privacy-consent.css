@@ -34,3 +34,12 @@ body > main > section.section.section-dark .privacy-placeholder p{color:#26353c!
 .sls-video-info{position:absolute!important;inset:auto auto 8px 8px!important;display:block!important;background:#143847df!important;color:white!important;padding:5px 9px!important;border-radius:16px!important;font:600 11px/1.4 Raleway,Arial,sans-serif!important;z-index:5;pointer-events:none;transform:none!important;width:auto!important;height:auto!important}
 .home-editorial .home-reach-reel-media>.privacy-placeholder.sls-poster{position:absolute;inset:0;height:100%}
 .home-editorial .home-reach-reel-media>.sls-poster>p,.home-editorial .home-reach-reel-media>.sls-poster>strong{color:#fff!important}
+
+body main .home-editorial .home-reach-reel-media>.privacy-placeholder.sls-poster>p,
+body main .home-editorial .home-reach-reel-media>.privacy-placeholder.sls-poster>strong,
+body main .privacy-placeholder.sls-poster.sls-direct>p,
+body main .privacy-placeholder.sls-poster.sls-direct>strong,
+body main .privacy-placeholder.sls-poster.sls-direct>p a,
+body > main > section.section.section-dark .privacy-placeholder.sls-poster.sls-direct>p,
+body > main > section.section.section-dark .privacy-placeholder.sls-poster.sls-direct>strong{color:#fff!important;text-shadow:0 1px 5px #071a25}
+.privacy-placeholder.sls-poster:before{background:linear-gradient(#001d2bc9,transparent 35%,#001d2b22 54%,#001d2bfa)}
