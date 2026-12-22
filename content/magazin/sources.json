@@ -269,5 +269,35 @@
     "title": "Notarkammer Koblenz: Immobilienverkauf, Finanzierung und Schlüsselübergabe",
     "url": "https://www.notarkammer-koblenz.de/ihr-thema/immobilien-verkauf/",
     "checkedAt": "2026-12-17"
+  },
+  "bgb1093_wohnungsrecht": {
+    "title": "§ 1093 BGB: Wohnungsrecht",
+    "url": "https://www.gesetze-im-internet.de/bgb/__1093.html",
+    "checkedAt": "2026-12-22"
+  },
+  "bgb1030_niessbrauch": {
+    "title": "§ 1030 BGB: Gesetzlicher Inhalt des Nießbrauchs",
+    "url": "https://www.gesetze-im-internet.de/bgb/__1030.html",
+    "checkedAt": "2026-12-22"
+  },
+  "bgb875_aufhebung": {
+    "title": "§ 875 BGB: Aufhebung eines Rechts",
+    "url": "https://www.gesetze-im-internet.de/bgb/__875.html",
+    "checkedAt": "2026-12-22"
+  },
+  "bgb1041_erhaltung": {
+    "title": "§ 1041 BGB: Erhaltung der Sache",
+    "url": "https://www.gesetze-im-internet.de/bgb/__1041.html",
+    "checkedAt": "2026-12-22"
+  },
+  "notarkammern_nutzungsrechte": {
+    "title": "Medienverbund der Notarkammern: Schenkung – ganz oder nur ein bisschen?",
+    "url": "https://www.notar.de/aktuelles/details/schenkung-ganz-oder-nur-ein-bisschen",
+    "checkedAt": "2026-12-22"
+  },
+  "vr_niessbrauch": {
+    "title": "Volksbanken Raiffeisenbanken: Nießbrauch – Nutzung, Kosten und Verkauf",
+    "url": "https://www.vr.de/privatkunden/themenwelten/familie/erbschaft/niessbrauch.html",
+    "checkedAt": "2026-12-22"
   }
 }
