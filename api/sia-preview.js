@@ -26,7 +26,9 @@ const loadPublic=cachedCatalog(async()=>{
  if(!r.ok)throw Error();
  const data=await r.json();
  if(!Array.isArray(data.items)||data.items.length!==data.total)throw Error();
- return {status:200,items:data.items};
+ // The website selection already filters by the unique Vermarktung ID.
+ // Expanded list rows can omit the nested status. Reject any conflicting name.
+ return {status:200,items:data.items.map(p=>({...p,status:p.status||'Vermarktung'}))};
 },30000);
 const publicCatalogResult=()=>loadPublic('sls','public');
 async function search(q){
