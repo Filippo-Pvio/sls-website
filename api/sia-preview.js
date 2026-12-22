@@ -1,4 +1,4 @@
-import {publicCatalogResult} from './propstack-properties.js';
+import {cachedCatalog} from '../lib/property-catalog.mjs';
 import {queryProperties} from '../lib/property-catalog.mjs';
 import {objectPath} from '../assets/property-seo.mjs';
 
@@ -21,10 +21,18 @@ function valid(q){
   return fields[k].type==='string'?typeof v==='string'&&v.length<=80:Number.isFinite(v)&&v>=0;
  });
 }
+const loadPublic=cachedCatalog(async()=>{
+ const r=await fetch('https://sls.de/api/propstack-properties/?display=1',{headers:{Accept:'application/json'},signal:AbortSignal.timeout(22000)});
+ if(!r.ok)throw Error();
+ const data=await r.json();
+ if(!Array.isArray(data.items)||data.items.length!==data.total)throw Error();
+ return {status:200,items:data.items};
+},30000);
+const publicCatalogResult=()=>loadPublic('sls','public');
 async function search(q){
  const {status,items}=await publicCatalogResult();
  if(status!==200)throw Error();
- const found=queryProperties(items.filter(p=>p.status.trim().toLowerCase()==='vermarktung'),q);
+ const found=queryProperties(items.filter(p=>(p.status||'').trim().toLowerCase()==='vermarktung'),q);
  const start=((q.page||1)-1)*10;
  return {total:found.length,page:q.page||1,items:found.slice(start,start+10).map(p=>({
   reference:p.reference,title:p.title,city:p.city,type:p.type,price:p.price,area:p.area,rooms:p.rooms,
@@ -35,6 +43,12 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');
  res.setHeader('X-Robots-Tag','noindex, nofollow');
  if(req.headers.origin && req.headers.origin!=='https://'+req.headers.host)return res.status(403).end();
+ if(req.method==='GET' && req.query?.search==='1'){
+  const {search:flag,...q}=req.query;
+  for(const k of ['price','area','rooms','page'])if(typeof q[k]==='string')q[k]=Number(q[k]);
+  if(!valid(q))return res.status(400).json({error:'Invalid filters'});
+  try{return res.status(200).json(await search(q))}catch{return res.status(503).json({error:'Catalog unavailable'})}
+ }
  if(req.method==='GET' && req.headers.accept?.includes('text/html'))return res.status(200).setHeader('Content-Type','text/html; charset=utf-8').send(html);
  if(req.method!=='POST')return res.status(405).end();
  if(!req.headers['content-type']?.startsWith('application/json'))return res.status(415).end();
@@ -75,8 +89,9 @@ let page=1,filters={};
 async function run(n){
  submit.disabled=prev.disabled=next.disabled=true;list.replaceChildren();info.textContent='Angebote werden geladen …';
  try{
- const r=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'sls_immobiliensuche',arguments:{...filters,page:n}}})});
- const d=(await r.json()).result.structuredContent;
+ const r=await fetch(location.pathname+'?'+new URLSearchParams({...filters,page:n,search:1}));
+ if(!r.ok)throw Error();
+ const d=await r.json();
  info.textContent=d.total?d.total+' Treffer · Seite '+n+' von '+Math.ceil(d.total/10):'Keine Treffer. Bitte Suchkriterien erweitern.';
  page=n;prev.disabled=n<=1;next.disabled=n*10>=d.total;
  for(const p of d.items){
