@@ -28,6 +28,9 @@ async function run(handler,url,{host='sls.de',method='GET',offline=false}={}){
    const page=Number(u.searchParams.get('page')||1),per=Number(u.searchParams.get('per')||100);
    return {ok:true,json:async()=>({data:rows.slice((page-1)*per,page*per),meta:{total_count:rows.length}})};
   }
+  // Only an explicit withdrawal justifies 410. An active detail missing from the list is inconsistent.
+  if(u.pathname.endsWith('/units/999'))return {ok:true,json:async()=>row(999,8)};
+  if(u.pathname.endsWith('/units/997'))return {ok:false,status:404};
   if(/\/units\/\d+$/.test(u.pathname))return {ok:true,json:async()=>row(Number(u.pathname.split('/').pop()),url.startsWith('/referenz/')?8:7)};
   throw Error('Unexpected upstream route');
  };
@@ -55,7 +58,13 @@ test('correct property paths index only on production; wrong slugs redirect and 
  assert.match(page.body,/https:\/\/sls.de\/#organization/);
  const wrong=await run(detail,'/immobilie/falsch-1/');assert.equal(wrong.code,308);assert.equal(wrong.headers.location,objectPath(p));
  const preview=await run(detail,objectPath(p),{host:'preview.vercel.app'});assert.match(preview.headers['x-robots-tag'],/^noindex/);
- assert.equal((await run(detail,'/immobilie/nicht-vorhanden-999/')).code,410);
+ assert.equal((await run(detail,'/immobilie/verkauft-999/')).code,410);
+});
+test('distinguish missing property from temporary listing inconsistency',async()=>{
+ assert.equal((await run(detail,'/immobilie/unbekannt-997/')).code,404);
+ const conflict=await run(detail,'/immobilie/widerspruch-998/');
+ assert.equal(conflict.code,502);
+ assert.equal(conflict.headers['retry-after'],'60');
 });
 test('reference pages are public-only historical evidence without active Offer markup; reference navigation is crawlable',async()=>{
  const list=await run(catalog,'/referenzen/?page=2');assert.equal(list.code,200);assert.match(list.body,/href="\/referenz\//);assert.match(list.body,/href="\/referenzen\/"/);
