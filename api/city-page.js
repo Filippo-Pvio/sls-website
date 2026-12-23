@@ -1,3 +1,4 @@
+import {connectCity} from '../lib/region-links.mjs';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {publicCatalogResult} from './propstack-properties.js';
@@ -17,6 +18,7 @@ export default async function handler(req,res){
  if(!city){res.setHeader('X-Robots-Tag',robotsFor(req,{status:404}));return res.status(404).end('Marktgebiet nicht gefunden');}
  let html=prepareSiteSeo(readFileSync(join(process.cwd(),city.url,'index.html'),'utf8'),city.url);
  const [active,references]=await Promise.all([publicCatalogResult(),publicReferenceCatalogResult()]);
+ html=connectCity(html,city.city,active);
  for(const [kind,result,selector,size] of [['active',active,'data-city-active',3],['references',references,'data-city-references',2]]){
   const selected=result.items.filter(item=>matchesMarketCity(item,city.city)).slice(0,size);
   const cards=selected.map(item=>kind==='active'?propertyCardHtml(item,{heading:'h3'}):referenceCardHtml(item)).join('');
