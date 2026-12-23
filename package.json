@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@vercel/blob": "2.8.0",
+    "@vercel/functions": "^4.0.7",
     "pdf-lib": "^1.17.1"
   }
 }

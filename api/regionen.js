@@ -1,32 +1,55 @@
 const initialCities=["Mönchengladbach","Dortmund","Gladbeck","Solingen","Recklinghausen","Grevenbroich","Neuss","Bochum","Oberhausen","Marl","Essen","Warendorf","Kaarst","Mülheim an der Ruhr","Witten","Reken","Dorsten","Kamen","Meerbusch","Werne","Wuppertal","Brüggen","Düsseldorf","Bottrop","Fröndenberg/Ruhr","Herne","Raesfeld","Datteln","Senden","Haan","Velbert","Hagen","Bönen","Arnsberg","Krefeld","Wülfrath","Rösrath","Werdohl","Moers","Ennepetal","Herten","Niederkrüchten","Münster","Ascheberg","Gelsenkirchen","Schermbeck","Heiligenhaus","Unna","Brüggen-Bracht","Nettetal-Hinsbeck","Kierspe","Bergkamen","Kempen"]
 const known=new Set(initialCities)
-let registryTask
-async function remember(items,driver){
+const saved=new Set(initialCities.filter(city=>!['Dorsten','Marl'].includes(city)))
+const writes=new Map()
+let registryTask, refreshAfter=0
+function access(){
+ const token=process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='preview/sls-regionen-rc21-261223'
+  ?process.env.SLS_REGIONS_PREVIEW_BLOB_TOKEN:undefined
+ return token?{token}:{}
+}
+const prefix='sls-cities-v1/'
+async function readRegistry(){
+ if(Date.now()<refreshAfter)return 'warm'
+ if(!registryTask)registryTask=(async()=>{
+  try{
+   const {list}=await import('@vercel/blob')
+   let cursor
+   do{
+    const page=await list({...access(),prefix,cursor,limit:1000,abortSignal:AbortSignal.timeout(3000)})
+    for(const {pathname} of page.blobs){
+     const key=pathname.slice(prefix.length)
+     if(!/^[a-f0-9]+$/.test(key))continue
+     const city=Buffer.from(key,'hex').toString('utf8')
+     saved.add(city);known.add(city)
+    }
+    cursor=page.hasMore?page.cursor:undefined
+   }while(cursor)
+   refreshAfter=Date.now()+60000
+   return 'read'
+  }catch{return 'degraded'}
+ })().finally(()=>{registryTask=null})
+ return registryTask
+}
+async function remember(items,ready){
  const active=[...new Set(items.map(p=>p.city))]
  active.forEach(c=>known.add(c))
- if(!registryTask)registryTask=(async()=>{
- try{
- const {list,put}=driver||await import('@vercel/blob')
- const prefix='sls-cities-v1/'
- let cursor,stored=new Set()
- do{
- const page=await list({prefix,cursor,limit:1000})
- for(const {pathname} of page.blobs){
- const key=pathname.slice(prefix.length)
- if(!/^[a-f0-9]+$/.test(key))continue
- const city=Buffer.from(key,'hex').toString('utf8')
- stored.add(city);known.add(city)
+ let registry=await ready
+ if(registry!=='degraded'){
+  try{
+   for(const city of active){
+    if(saved.has(city))continue
+    if(!writes.has(city))writes.set(city,(async()=>{
+     const {put}=await import('@vercel/blob')
+     await put(prefix+Buffer.from(city).toString('hex'),city,{...access(),access:'private',addRandomSuffix:false,allowOverwrite:true,abortSignal:AbortSignal.timeout(3000)})
+     saved.add(city)
+    })().finally(()=>writes.delete(city)))
+    await writes.get(city)
+    registry='written'
+   }
+  }catch{registry='degraded'}
  }
- cursor=page.hasMore?page.cursor:undefined
- }while(cursor)
- for(const city of active){
- if(stored.has(city)||(initialCities.includes(city)&&city!=='Dorsten'))continue
- await put(prefix+Buffer.from(city).toString('hex'),city,{access:'private',addRandomSuffix:false,allowOverwrite:true})
- }
- return 'ok'
- }catch{return 'degraded'}
- })().finally(()=>{registryTask=null})
- return {registry:await registryTask,knownCities:[...known]}
+ return {registry,knownCities:[...known]}
 }
 import {publicCatalogResult} from './propstack-properties.js';
 import {prepareConsentHtml} from '../lib/consent-html.mjs';
@@ -66,7 +89,32 @@ ${city&&pool.length?`<section id="preise"><h2>Angebotspreise in ${esc(city)}</h2
 <details><summary>Welche Unterlagen kann ich vor der Besichtigung anfragen?</summary><p>${type==='Wohnung'?'Fragen Sie nach dem Grundriss, der Höhe des Hausgelds und den letzten Protokollen der Eigentümerversammlungen.':type==='Grundstück'?'Fragen Sie nach dem Lageplan, dem Stand der Erschließung und vorhandenen Informationen zur Bebaubarkeit.':type==='Haus'?'Fragen Sie nach Grundrissen, dem Energieausweis und einer Übersicht der bisherigen Modernisierungen.':'Bei Häusern und Wohnungen helfen Grundrisse und Angaben zum Energieverbrauch. Bei Grundstücken sind Lageplan und Informationen zur Bebaubarkeit besonders hilfreich.'} Unser Team klärt für Sie, welche Unterlagen vorliegen.</p></details>
 <details><summary>Wie finde ich weitere passende Immobilien in ${esc(city)}?</summary><p>Mit einem <a href="/suchprofil/">Suchprofil</a> können Sie Ihren Wunschort, Ihr Budget und die gewünschte Größe angeben.</p></details><h2>Weitere Orte</h2><nav>${other.slice(0,5).map(c=>`<a href="${url(c)}">${esc(c)}</a>`).join('')}</nav></section>`:''}</main><footer class="site-footer" data-site-footer></footer><script src="/assets/site.js" defer></script></body></html>`
 }
-let inflight;
+let inflight, local
+const lifetime=45000
+function valid(d){
+ if(d.status!==200||!Array.isArray(d.items)||d.items.some(p=>!p.city||!p.title||!p.id||!p.reference||(p.status&&p.status!=='Vermarktung'))||new Set(d.items.map(p=>String(p.id))).size!==d.items.length)return false
+ return true
+}
+async function loadRegionCatalog(){
+ const shared=process.env.VERCEL==='1'
+ const key='sls-region-v2-'+(process.env.VERCEL_DEPLOYMENT_ID||process.env.VERCEL_URL)
+ const fresh=x=>x&&x.until>Date.now()&&valid(x.data)
+ if(shared&&fresh(local))return {data:local.data,source:'memory'}
+ let cache
+ if(shared)try{
+  const {getCache}=await import('@vercel/functions')
+  cache=getCache()
+  const hit=await cache.get(key)
+  if(fresh(hit)){local=hit;return {data:hit.data,source:'shared'}}
+ }catch{console.warn('regional_cache_read_failed')}
+ const data=await publicCatalogResult()
+ if(!valid(data))throw Error()
+ if(shared&&data.items.length){
+  local={until:Date.now()+lifetime,data}
+  if(cache)try{await cache.set(key,local,{ttl:lifetime/1000})}catch{console.warn('regional_cache_write_failed')}
+ }
+ return {data,source:'origin'}
+}
 export default async function handler(req,res){
  const u=new URL(req.url,'https://sls.de');
  const get=k=>u.searchParams.get(k)||req.query?.[k];
@@ -88,11 +136,17 @@ export default async function handler(req,res){
  if(!['GET','HEAD'].includes(req.method))return res.status(405).end();
  if(!/^\/regionen(?:\/[a-z0-9-]+){0,2}$/.test(path)&&path!=='/sitemap-regionen.xml')return res.status(404).end();
  try{
- if(!inflight)inflight=publicCatalogResult().finally(()=>{inflight=null});
- const d={...await inflight};
- if(d.status!==200||!Array.isArray(d.items)||d.items.some(p=>!p.city||!p.title||!p.id||!p.reference||(p.status&&p.status!=='Vermarktung'))||new Set(d.items.map(p=>String(p.id))).size!==d.items.length)throw Error();
- Object.assign(d,await remember(d.items));
- if(d.registry!=='ok')console.warn('regional_city_registry_unavailable')
+ const start=Date.now(),ready=readRegistry(),joined=!!inflight
+ if(!inflight)inflight=loadRegionCatalog().finally(()=>{inflight=null})
+ const {data,source}=await inflight
+ const catalogMs=Date.now()-start
+ const d={...data,...await remember(data.items,ready)}
+ res.setHeader('Server-Timing','catalog;dur='+catalogMs+', registryWait;dur='+(Date.now()-start-catalogMs))
+ if(process.env.VERCEL_ENV==='preview'){
+  res.setHeader('X-SLS-Catalog',joined?'joined':source)
+  res.setHeader('X-SLS-Registry',d.registry)
+ }
+ if(d.registry==='degraded')console.warn('regional_city_registry_unavailable')
  let links=['/regionen'];for(let c of new Set(d.items.map(p=>p.city))){let l=d.items.filter(p=>p.city===c);if(l.length<3)continue;let a='/regionen/'+slugify(c.toLowerCase().replaceAll('ü','ue').replaceAll('ä','ae').replaceAll('ö','oe'));links.push(a);for(let [s,v] of Object.entries({haeuser:'Haus',wohnungen:'Wohnung',grundstuecke:'Grundstück'})){let n=l.filter(p=>p.type===v).length;if(n>=3&&n<l.length)links.push(a+'/'+s)}}
 
 
