@@ -317,7 +317,7 @@ async function handle(req, res) {
 }
 
 // Reuse only the already public gallery projection. No CRM descriptions, prices or contact data.
-const getReferenceCatalog=cachedCatalog(async(key)=>{
+const getReferenceCatalog=cachedCatalog(async(key,mode)=>{
   let shared=null;
   try { shared=await readSharedReferences(key); }
   catch(error) { logOperationalFailure('reference_shared_cache_read_failed',error,'warn'); }
@@ -330,7 +330,7 @@ const getReferenceCatalog=cachedCatalog(async(key)=>{
     const items=(await soldListings(key,ids,true)).map(unit=>publicReference(unit,ids)).filter(Boolean)
       .map(({id,title,city,zip,image})=>({id,title,city,zip,image}));
     // Do not persist empty or incomplete snapshots.
-    if(items.length) {
+    if(items.length && mode!=='regional-read') {
       try { await writeSharedReferences(key,items); }
       catch(error) { logOperationalFailure('reference_shared_cache_write_failed',error,'warn'); }
     }
@@ -349,4 +349,13 @@ async function referenceCatalogWithinBudget(){
   if(!key)return {status:503,items:[]};
   try{return {status:200,items:await getReferenceCatalog(key,'sold')}}
   catch(error){logOperationalFailure('reference_catalog_failed',error);return {status:503,items:[]}}
+}
+
+// Regional pages only consume the public gallery. Do not populate the shared store.
+export function regionalSales(){
+  return withPublicReadBudget(async()=>{
+    const key=process.env.PROPSTACK_PUBLIC_API_KEY||process.env.PROPSTACK_API_KEY;
+    if(!key)return [];
+    return getReferenceCatalog(key,'regional-read');
+  },6500);
 }
