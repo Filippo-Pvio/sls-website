@@ -75,7 +75,7 @@ async function listingById(id,key,statusId){
   )||null;
 }
 
-async function pageListings(key,statusId,page,per,sort){
+async function pageListings(key,statusId,page,per,sort,regionPreview=false){
   const sortMap={
     'default':['updated_at','desc'],
     'newest':['updated_at','desc'],
@@ -98,7 +98,14 @@ async function pageListings(key,statusId,page,per,sort){
   const result=await read(`units?${query}`,key);
   if(!Array.isArray(result?.data))throw new Error('Invalid property listing response');
   const rows=result.data;
-  const items=rows.filter(isPublished).map(unit=>publicUnit(unit,{imageSize:'medium'})).map(propertyCard);
+  const items=rows.filter(isPublished).map(unit=>publicUnit(unit,{imageSize:'medium'})).map(p=>{
+    const card=propertyCard(p);
+    if(regionPreview){
+      card.featuresPublic=p.amenities.filter(a=>['Balkon','Garage','Garten'].includes(a));
+      if(p.objectFacts.some(f=>f.label==='Terrassen'&&Number(f.value)>0))card.featuresPublic.push('Terrasse');
+    }
+    return card;
+  });
   const metaTotal=Number(result.meta?.total_count);
   const total=Number.isFinite(metaTotal)?metaTotal:((page-1)*per+rows.length+(rows.length===per?1:0));
   return {
@@ -269,7 +276,7 @@ export function regionalCatalogResult(){
     if(!key)return {status:503,items:[]};
     try{
       const {id}=await resolvePublicStatus(key);
-      const load=page=>pageListings(key,id,page,100,'default');
+      const load=page=>pageListings(key,id,page,100,'default',process.env.VERCEL_ENV==='preview');
       const [first,second]=await Promise.allSettled([load(1),load(2)]);
       if(first.status==='rejected')throw first.reason;
       const result=first.value;
