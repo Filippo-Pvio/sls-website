@@ -1,4 +1,4 @@
-// Manual post-release smoke test. Default execution uses only synthetic responses.
+// Scheduled and manual post-release smoke test. Default execution uses only synthetic responses.
 import assert from 'node:assert/strict';
 const origin='https://sls.de';
 const map='/sitemap-regionen.xml';
@@ -20,13 +20,19 @@ async function check(get){
   const city=paths.find(p=>p.split('/').length===4);
   const category=paths.find(p=>p.split('/').length===5);
   assert.ok(city,'No eligible city. Check inventory');
-  for(const path of ['/regionen/',city,category,city+'?preis=350000'].filter(Boolean)){
+  const failures=[];
+  for(const path of [...paths,city+'?preis=350000']){
+   try{
     const {body,robots}=await get(path);
     const expected=path.includes('?')?'noindex':'index';
+    if(expected==='index')assert.ok(body.includes('<link rel="canonical" href="'+origin+path+'">'),path+' canonical');
+    assert.doesNotMatch(robots,expected==='index'?/\bnoindex\b/i:/\bindex\b/i,path);
     assert.equal(robots.split(',')[0].trim(),expected,path);
     assert.ok(body.includes('<meta name="robots" content="'+expected+','),path);
     assert.equal((body.match(/<h1\b/gi)||[]).length,1,path);
+   }catch(error){failures.push(path+' '+error.message.slice(0,120))}
   }
+  assert.equal(failures.length,0,failures.join('\n'));
   return {links:links.length,city,category:category||'manual review'};
 }
 async function live(path){
@@ -44,7 +50,7 @@ if(process.argv.length===3&&process.argv[2]==='--nach-livegang'&&process.env.SLS
   const mock=async path=>{
     const robots=path.includes('?')?'noindex, follow':'index, follow';
     const urls=path===map?['/regionen/','/regionen/dorsten/','/regionen/dorsten/haeuser/']:[map];
-    return {robots,body:'<h1>Test</h1>privacy-consent.js<meta name="robots" content="'+robots+'">'+urls.map(u=>'<loc>'+origin+u+'</loc>').join('')};
+    return {robots,body:'<link rel="canonical" href="'+origin+path+'"><h1>Test</h1>privacy-consent.js<meta name="robots" content="'+robots+'">'+urls.map(u=>'<loc>'+origin+u+'</loc>').join('')};
   };
   assert.equal((await check(mock)).links,3);
   for(const [path,change] of [['/',{body:''}],['/sitemap.xml',{body:''}],[map,{body:''}],['/regionen/',{robots:'noindex'}],['/regionen/dorsten/?preis=350000',{robots:'index'}]]){
