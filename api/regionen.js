@@ -51,7 +51,7 @@ async function remember(items,ready){
  }
  return {registry,knownCities:[...known]}
 }
-import {publicCatalogResult} from './propstack-properties.js';
+import {regionalCatalogResult as publicCatalogResult} from './propstack-properties.js';
 import {prepareConsentHtml} from '../lib/consent-html.mjs';
 import {objectPath} from '../assets/property-seo.mjs';
 import {propertyCardHtml} from '../assets/property-card.mjs';

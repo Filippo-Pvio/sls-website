@@ -260,3 +260,35 @@ async function publicCatalogWithinBudget(){
   try{return {status:200,items:await getCatalog(key,(await resolvePublicStatus(key)).id)}}
   catch(error){logOperationalFailure('property_catalog_failed',error);return {status:503,items:[]}}
 }
+
+// Used only by the regional index. Reuse public status, visibility and field selection.
+// The current inventory spans two pages. Read at most two at once within the same budget.
+export function regionalCatalogResult(){
+  return withPublicReadBudget(async()=>{
+    const key=process.env.PROPSTACK_PUBLIC_API_KEY||process.env.PROPSTACK_API_KEY;
+    if(!key)return {status:503,items:[]};
+    try{
+      const {id}=await resolvePublicStatus(key);
+      const load=page=>pageListings(key,id,page,100,'default');
+      const [first,second]=await Promise.allSettled([load(1),load(2)]);
+      if(first.status==='rejected')throw first.reason;
+      const result=first.value;
+      const rows=[...result.items];
+      if(result.hasMore){
+        if(second.status==='rejected')throw second.reason;
+        rows.push(...second.value.items);
+        let more=second.value.hasMore;
+        for(let page=3;more&&page<=50;page++){
+          const next=await load(page);
+          rows.push(...next.items);
+          more=next.hasMore;
+        }
+        if(more)throw Error('Regional catalog page limit');
+      }
+      return {status:200,items:[...new Map(rows.map(p=>[String(p.id),p])).values()]};
+    }catch(error){
+      logOperationalFailure('property_catalog_failed',error);
+      return {status:503,items:[]};
+    }
+  });
+}
