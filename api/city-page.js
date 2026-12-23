@@ -27,5 +27,7 @@ export default async function handler(req,res){
    .replace(new RegExp(`(<p\\b[^>]*data-city-status="${kind}"[^>]*>)[\\s\\S]*?<\\/p>`),(_,open)=>open+message+'</p>');
  }
  html=html.replace(/<noscript><p>Aktivieren Sie JavaScript,[\s\S]*?<\/p><\/noscript>/g,'');
- res.setHeader('X-Robots-Tag',robotsFor(req));return res.status(200).end(req.method==='HEAD'?'':prepareConsentHtml(html));
+ const robots=robotsFor(req);
+ html=html.replace(/<meta name="robots" content="[^"]*">/,()=>`<meta name="robots" content="${robots}">`);
+ res.setHeader('X-Robots-Tag',robots);return res.status(200).end(req.method==='HEAD'?'':prepareConsentHtml(html));
 }

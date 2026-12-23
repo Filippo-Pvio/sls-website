@@ -73,6 +73,16 @@ test('reference pages are public-only historical evidence without active Offer m
  assert.equal((await run(reference,'/referenz/falsch-1/')).code,308);
  assert.equal((await run(reference,'/referenz/nicht-vorhanden-999/')).code,404);
 });
+test('city HTML and headers agree on preview and public indexing; both navigation paths survive',async()=>{
+ for(const [host,mode] of [['preview.vercel.app','noindex'],['sls.de','index']]){
+  const page=await run(city,'/immobilienmakler-dorsten/',{host});
+  assert.equal(page.code,200);
+  assert.equal(page.headers['x-robots-tag'].split(',')[0],mode);
+  assert.ok(page.body.includes(`<meta name="robots" content="${page.headers['x-robots-tag']}">`));
+  assert.ok(page.body.includes('href="/regionen/dorsten/"'));
+  assert.ok(page.body.includes('href="/immobilien/?city=Dorsten&amp;marketCity=1"'));
+ }
+});
 test('city source HTML contains actual local evidence and links, plus organization and service relationships',async()=>{
  const page=await run(city,'/immobilienmakler-dorsten/');assert.equal(page.code,200);assert.match(page.body,/href="\/immobilie\//);assert.match(page.body,/href="\/referenz\//);assert.match(page.body,/"@type":"Service"/);assert.match(page.body,/"@type":"City"/);
  assert.equal((await run(city,'/immobilienmakler-erfunden/')).code,404);
