@@ -1,0 +1,23 @@
+name: Regional SEO
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [preview/regionen-seo-261223, main]
+    paths: ['api/regionen.js', 'lib/region-index.mjs', 'qa/regionen-kontrolle.mjs', '.github/workflows/regional-index.yml']
+permissions:
+  contents: read
+jobs:
+  public-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node qa/regionen-kontrolle.mjs
+      - name: Check public sitemap and robots directives
+        env:
+          SLS_MONITOR_APPROVED: '1'
+        run: node qa/regionen-kontrolle.mjs --nach-livegang

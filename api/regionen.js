@@ -1,3 +1,4 @@
+import {neutralQuery} from '../lib/region-index.mjs';
 import {categories,labels,district,localPrices} from '../lib/region-market.mjs';
 const initialCities=["Mönchengladbach","Dortmund","Gladbeck","Solingen","Recklinghausen","Grevenbroich","Neuss","Bochum","Oberhausen","Marl","Essen","Warendorf","Kaarst","Mülheim an der Ruhr","Witten","Reken","Dorsten","Kamen","Meerbusch","Werne","Wuppertal","Brüggen","Düsseldorf","Bottrop","Fröndenberg/Ruhr","Herne","Raesfeld","Datteln","Senden","Haan","Velbert","Hagen","Bönen","Arnsberg","Krefeld","Wülfrath","Rösrath","Werdohl","Moers","Ennepetal","Herten","Niederkrüchten","Münster","Ascheberg","Gelsenkirchen","Schermbeck","Heiligenhaus","Unna","Brüggen-Bracht","Nettetal-Hinsbeck","Kierspe","Bergkamen","Kempen"]
 const known=new Set(initialCities)
@@ -180,11 +181,12 @@ export default async function handler(req,res){
  if(enabled)res.setHeader('X-Robots-Tag','index, follow');
  return send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+links.map(x=>'<url><loc>'+origin+x+'/</loc></url>').join('')+'</urlset>','application/xml');
  }
+ const canonicalPage=links.includes(path)&&neutralQuery(u.searchParams)
  let h=region(d,u,new Set(links));if(h){h=h.replace(/(href|action)="(\/regionen[^"?]*?)(\?[^"]*)?"/g,(_,attr,p,q)=>attr+'="'+p.replace(/\/$/,'')+'/'+(q||'')+'"')
-if(!u.search&&links.includes(path)){const canonical=origin+path+'/';h=h.replace('</head>','<link rel="canonical" href="'+canonical+'"></head>').replace('"@type":"CollectionPage"','"@type":"CollectionPage","url":"'+canonical+'"')}}
+if(canonicalPage){const canonical=origin+path+'/';h=h.replace('</head>','<link rel="canonical" href="'+canonical+'"></head>').replace('"@type":"CollectionPage"','"@type":"CollectionPage","url":"'+canonical+'"')}}
 
  if(!h)return res.status(404).end();
- const eligible=enabled&&!u.search&&links.includes(path)&&u.pathname.endsWith('/');
+ const eligible=enabled&&canonicalPage&&u.pathname.endsWith('/');
  const robots=eligible?'index, follow, max-image-preview:large':'noindex, follow';
  res.setHeader('X-Robots-Tag',robots);
  return send(prepareConsentHtml(h.replace('</head>','<meta name="robots" content="'+robots+'"><style>'+"\n.reg nav{display:flex;flex-wrap:wrap;gap:12px 20px;margin:20px 0;align-items:center}\n.reg nav a,.reg details a,.reg form a{color:#345b6e;text-decoration:underline;text-underline-offset:4px}\n.reg details{border-bottom:1px solid #c8d8da;padding:17px 0;line-height:1.55}\n.reg summary{cursor:pointer;font-weight:650;color:#345b6e}\n.reg .towns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px;margin:18px 0}\n.reg .towns>*{background:white;border:1px solid #e3e9ea;border-radius:9px;padding:16px}\n.reg section{scroll-margin:105px;line-height:1.6}\n.reg section h2{color:#345b6e;font-size:clamp(25px,3vw,40px);margin:38px 0 15px}\n.reg .pp-search{align-items:end;margin-top:22px}\n.reg .pp-search label,.reg .pp-search input,.reg .pp-search select{min-width:0}\n.reg .pp-search input{font:inherit;background:white;color:#172f35;border:1px solid #c8d8da;border-radius:5px;min-height:46px;padding:8px 12px;width:100%}\n.reg .pp-search a{align-self:center}\n.reg .pp-heading h1,.reg section h2,.reg summary{overflow-wrap:anywhere}\n@media(max-width:680px){.property-preview .reg .pp-search{grid-template-columns:1fr;padding:16px}.reg nav{font-size:14px}.reg .pp-grid{grid-template-columns:minmax(0,1fr)}}\n"+'</style></head>')));
