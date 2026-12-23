@@ -1,3 +1,4 @@
+import {pilotEnabled} from '../lib/region-release.mjs'
 import {inquiryMode} from '../lib/property-inquiry.mjs';
 import {readPublicPropstack,withPublicReadBudget} from '../lib/public-propstack-read.mjs';
 import {logOperationalFailure} from '../lib/operational-log.mjs';
@@ -75,7 +76,7 @@ async function listingById(id,key,statusId){
   )||null;
 }
 
-async function pageListings(key,statusId,page,per,sort,regionPreview=false){
+async function pageListings(key,statusId,page,per,sort,regionalFeatures=false){
   const sortMap={
     'default':['updated_at','desc'],
     'newest':['updated_at','desc'],
@@ -100,7 +101,7 @@ async function pageListings(key,statusId,page,per,sort,regionPreview=false){
   const rows=result.data;
   const items=rows.filter(isPublished).map(unit=>publicUnit(unit,{imageSize:'medium'})).map(p=>{
     const card=propertyCard(p);
-    if(regionPreview){
+    if(regionalFeatures){
       card.featuresPublic=p.amenities.filter(a=>['Balkon','Garage','Garten'].includes(a));
       if(p.objectFacts.some(f=>f.label==='Terrassen'&&Number(f.value)>0))card.featuresPublic.push('Terrasse');
     }
@@ -276,7 +277,7 @@ export function regionalCatalogResult(){
     if(!key)return {status:503,items:[]};
     try{
       const {id}=await resolvePublicStatus(key);
-      const load=page=>pageListings(key,id,page,100,'default',process.env.VERCEL_ENV==='preview');
+      const load=page=>pageListings(key,id,page,100,'default',pilotEnabled());
       const [first,second]=await Promise.allSettled([load(1),load(2)]);
       if(first.status==='rejected')throw first.reason;
       const result=first.value;

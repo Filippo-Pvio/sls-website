@@ -1,3 +1,4 @@
+import {pilotEnabled} from '../lib/region-release.mjs'
 import {searches,searchLinks,answer} from '../lib/region-search.mjs'
 import {pilotSlug,averageLine,localGuide,salesSection} from '../lib/region-pilot.mjs'
 import {regionalSales} from './propstack-sold-references.js'
@@ -69,7 +70,7 @@ const all=data.items.filter(p=>p.city&&p.id&&p.reference&&(!p.status||p.status==
 const cities=[...new Set([...all.map(p=>p.city),...(data.knownCities||[])])].sort((a,b)=>a.localeCompare(b,'de'))
 const root='/regionen',link=c=>root+(c?'/'+slug(c):''),parts=u.pathname.replace(/\/$/,'').split('/'),city=cities.find(c=>slug(c)===parts[2]),q=u.searchParams
 const cats=categories,types=[...new Set([...Object.values(cats).slice(0,3),...all.map(p=>p.type)])]
-const pilotCity=process.env.VERCEL_ENV==='preview'&&city&&pilotSlug(link(city))
+const pilotCity=data.pilotEnabled&&city&&pilotSlug(link(city))
 const targeted=pilotCity?searches(all.filter(p=>p.city===city)):[]
 const selected=targeted.find(g=>g.key===parts[3])
 if(parts.length>4||parts[2]&&!city||parts[3]&&!selected&&!Object.hasOwn(cats,parts[3]))return null
@@ -173,13 +174,14 @@ export default async function handler(req,res){
  if(!['GET','HEAD'].includes(req.method))return res.status(405).end();
  if(!/^\/regionen(?:\/[a-z0-9-]+){0,2}$/.test(path)&&path!=='/sitemap-regionen.xml')return res.status(404).end();
  try{
- const pilot=process.env.VERCEL_ENV==='preview'?pilotSlug(path):null
+ const rollout=pilotEnabled()&&(process.env.VERCEL_ENV==='preview'||enabled)
+ const pilot=rollout?pilotSlug(path):null
  const sales=pilot&&req.method==='GET'?regionalSales().catch(()=>[]):null
  const start=Date.now(),ready=readRegistry(),joined=!!inflight
  if(!inflight)inflight=loadRegionCatalog().finally(()=>{inflight=null})
  const {data,source}=await inflight
  const catalogMs=Date.now()-start
- const d={...data,...await remember(data.items,ready),pilot}
+ const d={...data,...await remember(data.items,ready),pilot,pilotEnabled:rollout}
  if(sales)d.sales=await sales
  res.setHeader('Server-Timing','catalog;dur='+catalogMs+', registryWait;dur='+(Date.now()-start-catalogMs))
  if(process.env.VERCEL_ENV==='preview'){
@@ -187,7 +189,18 @@ export default async function handler(req,res){
   res.setHeader('X-SLS-Registry',d.registry)
  }
  if(d.registry==='degraded')console.warn('regional_city_registry_unavailable')
- let links=['/regionen'];for(let c of new Set(d.items.map(p=>p.city))){let l=d.items.filter(p=>p.city===c);if(l.length<3)continue;let a='/regionen/'+slug(c);links.push(a);for(let [s,v] of Object.entries(categories)){let n=l.filter(p=>p.type===v).length;if(n>=3&&n<l.length)links.push(a+'/'+s)}}
+ const links=['/regionen']
+ for(const c of new Set(d.items.map(p=>p.city))){
+  const l=d.items.filter(p=>p.city===c)
+  if(l.length<3)continue
+  const a='/regionen/'+slug(c)
+  links.push(a)
+  for(const [s,v] of Object.entries(categories)){
+   const n=l.filter(p=>p.type===v).length
+   if(n>=3&&n<l.length)links.push(a+'/'+s)
+  }
+  if(rollout&&pilotSlug(a))for(const group of searches(l))links.push(a+'/'+group.key)
+ }
 
 
  if(path==='/sitemap-regionen.xml'){
