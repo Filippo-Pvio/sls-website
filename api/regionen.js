@@ -1,0 +1,112 @@
+const initialCities=["Mönchengladbach","Dortmund","Gladbeck","Solingen","Recklinghausen","Grevenbroich","Neuss","Bochum","Oberhausen","Marl","Essen","Warendorf","Kaarst","Mülheim an der Ruhr","Witten","Reken","Dorsten","Kamen","Meerbusch","Werne","Wuppertal","Brüggen","Düsseldorf","Bottrop","Fröndenberg/Ruhr","Herne","Raesfeld","Datteln","Senden","Haan","Velbert","Hagen","Bönen","Arnsberg","Krefeld","Wülfrath","Rösrath","Werdohl","Moers","Ennepetal","Herten","Niederkrüchten","Münster","Ascheberg","Gelsenkirchen","Schermbeck","Heiligenhaus","Unna","Brüggen-Bracht","Nettetal-Hinsbeck","Kierspe","Bergkamen","Kempen"]
+const known=new Set(initialCities)
+let registryTask
+async function remember(items,driver){
+ const active=[...new Set(items.map(p=>p.city))]
+ active.forEach(c=>known.add(c))
+ if(!registryTask)registryTask=(async()=>{
+ try{
+ const {list,put}=driver||await import('@vercel/blob')
+ const prefix='sls-cities-v1/'
+ let cursor,stored=new Set()
+ do{
+ const page=await list({prefix,cursor,limit:1000})
+ for(const {pathname} of page.blobs){
+ const key=pathname.slice(prefix.length)
+ if(!/^[a-f0-9]+$/.test(key))continue
+ const city=Buffer.from(key,'hex').toString('utf8')
+ stored.add(city);known.add(city)
+ }
+ cursor=page.hasMore?page.cursor:undefined
+ }while(cursor)
+ for(const city of active){
+ if(stored.has(city)||(initialCities.includes(city)&&city!=='Dorsten'))continue
+ await put(prefix+Buffer.from(city).toString('hex'),city,{access:'private',addRandomSuffix:false,allowOverwrite:true})
+ }
+ return 'ok'
+ }catch{return 'degraded'}
+ })().finally(()=>{registryTask=null})
+ return {registry:await registryTask,knownCities:[...known]}
+}
+import {publicCatalogResult} from './propstack-properties.js';
+import {prepareConsentHtml} from '../lib/consent-html.mjs';
+import {objectPath} from '../assets/property-seo.mjs';
+import {propertyCardHtml} from '../assets/property-card.mjs';
+  const slugify=value=>String(value||'immobilie').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,105);
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const format=n=>n==null?'Preis auf Anfrage':new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n);
+function region(data,u){
+const all=data.items.filter(p=>p.city&&p.id&&p.reference&&(!p.status||p.status==='Vermarktung'))
+const cities=[...new Set([...all.map(p=>p.city),...(data.knownCities||[])])].sort((a,b)=>a.localeCompare(b,'de'))
+const slug=s=>slugify(s.toLowerCase().replaceAll('ü','ue').replaceAll('ä','ae').replaceAll('ö','oe'))
+const root='/regionen',link=c=>root+(c?'/'+slug(c):''),parts=u.pathname.replace(/\/$/,'').split('/'),city=cities.find(c=>slug(c)===parts[2]),q=u.searchParams
+const cats={haeuser:'Haus',wohnungen:'Wohnung',grundstuecke:'Grundstück'},types=[...new Set([...Object.values(cats),...all.map(p=>p.type)])]
+if(parts.length>4||parts[2]&&!city||parts[3]&&!Object.hasOwn(cats,parts[3]))return null
+const pool=all.filter(p=>!city||p.city===city),type=q.get('art')??(cats[parts[3]]||''),price=q.get('preis')||'',rooms=q.get('zimmer')||'',size=q.get('flaeche')||'',page=+(q.get('seite')||1)
+if(type&&!types.includes(type)||[price,rooms,size].some(x=>x&&!/^\d{1,9}(\.\d{1,2})?$/.test(x))||!Number.isSafeInteger(page)||page<1)return null
+const match=p=>(!type||type===p.type)&&(!price||p.price>0&&p.price<=+price)&&(!rooms||p.rooms>=+rooms)&&(!size||p.area>=+size),a=pool.filter(match),pages=Math.ceil(a.length/9)||1
+if(page>pages)return null
+const groups=['Köln|Frechen|Hürth|Leverkusen|Bergisch Gladbach|Pulheim|Dormagen','Bonn|Bornheim|Alfter|Sankt Augustin|Königswinter','Dorsten|Marl|Schermbeck|Raesfeld|Reken','Dorsten|Gladbeck|Bottrop|Gelsenkirchen','Recklinghausen|Marl|Herten|Datteln|Herne','Bochum|Herne|Witten|Dortmund','Essen|Bochum|Gelsenkirchen|Bottrop','Essen|Mülheim an der Ruhr|Oberhausen|Velbert','Dortmund|Kamen|Unna|Bergkamen','Bönen|Kamen|Bergkamen|Unna|Werne','Werne|Ascheberg|Bergkamen','Unna|Fröndenberg/Ruhr|Arnsberg','Witten|Hagen|Ennepetal','Hagen|Werdohl|Kierspe','Münster|Senden|Warendorf|Ascheberg','Wuppertal|Ennepetal|Solingen|Haan|Wülfrath','Velbert|Heiligenhaus|Wülfrath|Wuppertal','Düsseldorf|Meerbusch|Neuss|Kaarst|Haan','Neuss|Grevenbroich|Mönchengladbach|Kaarst','Moers|Krefeld|Kempen|Meerbusch','Brüggen|Brüggen-Bracht|Niederkrüchten|Nettetal-Hinsbeck','Nettetal-Hinsbeck|Kempen|Krefeld','Mönchengladbach|Niederkrüchten|Brüggen','Rösrath|Solingen'].map(g=>g.split('|'))
+const other=[...new Set(groups.filter(g=>g.includes(city)).flat())].filter(c=>c!==city&&all.some(p=>p.city===c))
+const options=new URLSearchParams;for(let [k,v] of Object.entries({art:type,preis:price,zimmer:rooms,flaeche:size}))if(v)options.set(k,v)
+const url=(c,i=1)=>{let o=new URLSearchParams(options);if(i>1)o.set('seite',i);return link(c)+(o.size?'?'+esc(o.toString()):'')}
+const alt=city&&!a.length?other.flatMap(c=>all.filter(p=>p.city===c&&match(p))).slice(0,3):[]
+const cards=a.length?a.slice(9*(page-1),9*page):alt,title=(type?({Haus:'Häuser',Wohnung:'Wohnungen',Grundstück:'Grundstücke'}[type]||type):'Immobilien')+(city?' kaufen in '+city:' nach Ort')
+const med=v=>{v.sort((a,b)=>a-b);return Math.round((v[Math.floor(v.length/2)]+v[Math.floor((v.length-1)/2)])/2)}
+const stats=types.map(t=>{let b=pool.filter(p=>p.type===t&&p.price>0),v=b.map(p=>p.price),z=b.filter(p=>p.area>0).map(p=>p.price/p.area);return !v.length?'':`<div><strong>${esc(t)} · ${v.length}</strong><br>${format(Math.min(...v))}${v.length>1?' – '+format(Math.max(...v)):''}${v.length>=3?'<br>Median '+format(med(v)):''}${z.length>=3&&['Wohnung','Haus'].includes(t)?'<br>Median pro m² '+format(med(z))+' ('+z.length+')':''}</div>`}).join('')
+const priced=a.filter(p=>p.price>0).sort((x,y)=>x.price-y.price)
+const ld={'@context':'https://schema.org','@type':'CollectionPage',name:title,mainEntity:{'@type':'ItemList',numberOfItems:a.length,itemListElement:(a.length?cards:[]).map((p,i)=>({'@type':'ListItem',position:9*(page-1)+i+1,item:{'@type':'RealEstateListing',name:p.title,url:'https://sls.de'+objectPath(p),identifier:p.reference,image:p.images?.[0],offers:{'@type':'Offer',price:p.price,priceCurrency:'EUR'}}}))}}
+return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="${esc(title)} – ${a.length} Kaufangebote bei SLS Immobilienpartner. Preise und Eckdaten vergleichen und Exposés ansehen."><title>${esc(title)} | SLS Immobilienpartner</title><link rel="stylesheet" href="/assets/styles.css"><link rel="stylesheet" href="/assets/propstack-preview.css"><script type="application/ld+json">${JSON.stringify(ld).replaceAll('<','\\u003c')}</script></head><body class="property-preview pp-is-browse"><header class="site-header" data-site-header></header><main id="main" class="pp-wrap reg"><div class="pp-heading"><h1>${esc(title)}</h1></div><nav><a href="/regionen">Alle Orte</a>${['Dorsten','Recklinghausen','Essen','Dortmund','Düsseldorf'].filter(c=>cities.includes(c)).map(c=>`<a href="${link(c)}">${c}</a>`).join('')}</nav><details><summary>Ortsverzeichnis (${cities.length})</summary><div class="towns">${cities.map(c=>`<a href="${link(c)}">${esc(c)} (${all.filter(p=>p.city===c).length})</a>`).join('')}</div></details>
+${city?`<nav>${Object.entries(cats).map(([k,t],i)=>`<a href="${link(city)}/${k}">${['Häuser','Wohnungen','Grundstücke'][i]} · ${pool.filter(p=>p.type===t).length}</a>`).join('')}</nav>`:''}
+<form class="pp-search" id="regional" action="${link(city)}"><label>Immobilienart<select name="art"><option value="">Alle Arten</option>${types.map(t=>`<option ${type===t?'selected':''}>${esc(t)}</option>`).join('')}</select></label>${[['preis','Preis bis (€)',price],['zimmer','Zimmer ab',rooms],['flaeche','Fläche ab (m²)',size]].map(([k,t,v])=>`<label>${t}<input name="${k}" type="number" step="0.01" min="0" value="${v}"></label>`).join('')}<button class="pp-button">Suchen</button><a href="${link(city)}">Zurücksetzen</a></form>
+<nav><strong>${a.length} Angebot${a.length===1?'':'e'}</strong>${city&&pool.length?'<a href="#preise">Preise im Ort ↓</a><a href="#fragen">Käuferfragen ↓</a>':''}</nav>${city&&!a.length?`<section class="empty"><h2>${!pool.length?'Derzeit keine Kaufangebote in '+esc(city):'Keine passenden Angebote für Ihre Auswahl in '+esc(city)}</h2><p>Sie möchten in ${esc(city)} kaufen? Hinterlegen Sie Ihren Wunschort und Ihre Suchkriterien, damit wir Sie über passende Angebote informieren können.</p><a class="pp-button" href="/suchprofil/">Suchprofil anlegen</a></section>`:''}${alt.length?'<h2>Passende Angebote im Umkreis</h2><p>Ihre übrigen Filter bleiben erhalten.</p>':!a.length&&!city?'<p>Bitte erweitern Sie Ihre Auswahl.</p>':''}<div class="pp-grid">${cards.map((p,i)=>propertyCardHtml(p,{priority:i<2})).join('')}</div>
+${pages>1?`<nav>${page>1?`<a href="${url(city,page-1)}">← Zurück</a>`:''} Seite ${page} von ${pages} ${page<pages?`<a href="${url(city,page+1)}">Weiter →</a>`:''}</nav>`:''}
+${city&&pool.length?`<section id="preise"><h2>Angebotspreise in ${esc(city)}</h2><p>Alle SLS-Angebote im Ort vor Filterung. Median ab drei Angeboten je Art, Quadratmeterpreise nur mit Flächenangabe. Keine Verkaufspreise.</p><div class="towns">${stats}</div></section><section id="fragen"><h2>Fragen zum Kauf in ${esc(city)}</h2>${priced.length?`<details><summary>Welches Angebot in ${esc(city)} hat den niedrigsten Kaufpreis?</summary><p>In Ihrer aktuellen Auswahl liegt der niedrigste angegebene Kaufpreis bei ${format(priced[0].price)}. <a href="${esc(objectPath(priced[0]))}">Zum Exposé von ${esc(priced[0].title)}</a></p></details>`:''}
+<details><summary>Wie vereinbare ich eine Besichtigung in ${esc(city)}?</summary><p>Öffnen Sie das Exposé Ihrer Wunschimmobilie und wählen Sie „Immobilie anfragen“. Über das Formular erreichen Sie das zuständige Team, mit dem Sie einen passenden Termin abstimmen können.</p></details>
+<details><summary>Welche Unterlagen kann ich vor der Besichtigung anfragen?</summary><p>${type==='Wohnung'?'Fragen Sie nach dem Grundriss, der Höhe des Hausgelds und den letzten Protokollen der Eigentümerversammlungen.':type==='Grundstück'?'Fragen Sie nach dem Lageplan, dem Stand der Erschließung und vorhandenen Informationen zur Bebaubarkeit.':type==='Haus'?'Fragen Sie nach Grundrissen, dem Energieausweis und einer Übersicht der bisherigen Modernisierungen.':'Bei Häusern und Wohnungen helfen Grundrisse und Angaben zum Energieverbrauch. Bei Grundstücken sind Lageplan und Informationen zur Bebaubarkeit besonders hilfreich.'} Unser Team klärt für Sie, welche Unterlagen vorliegen.</p></details>
+<details><summary>Wie finde ich weitere passende Immobilien in ${esc(city)}?</summary><p>Mit einem <a href="/suchprofil/">Suchprofil</a> können Sie Ihren Wunschort, Ihr Budget und die gewünschte Größe angeben.</p></details><h2>Weitere Orte</h2><nav>${other.slice(0,5).map(c=>`<a href="${url(c)}">${esc(c)}</a>`).join('')}</nav></section>`:''}</main><footer class="site-footer" data-site-footer></footer><script src="/assets/site.js" defer></script></body></html>`
+}
+let inflight;
+export default async function handler(req,res){
+ const u=new URL(req.url,'https://sls.de');
+ const get=k=>u.searchParams.get(k)||req.query?.[k];
+ const route=get('slsRoute'),town=get('slsCity'),kind=get('slsKind');
+ for(const k of ['slsRoute','slsCity','slsKind'])u.searchParams.delete(k);
+ if(/^\/api\/regionen\/?$/.test(u.pathname)&&route){
+ const valid=x=>typeof x==='string'&&/^[a-z0-9-]+$/.test(x);
+ if(route==='map')u.pathname='/sitemap-regionen.xml';
+ else if(route==='overview')u.pathname='/regionen/';
+ else if(route==='city'&&valid(town))u.pathname='/regionen/'+town+'/';
+ else if(route==='category'&&valid(town)&&valid(kind))u.pathname='/regionen/'+town+'/'+kind+'/';
+ }
+ const path=u.pathname.replace(/\/$/,'')||'/';
+ const enabled=process.env.SLS_REGIONS_RELEASE==='1'&&process.env.VERCEL_ENV==='production'&&req.headers.host==='sls.de';
+ const origin='https://sls.de';
+ res.setHeader('Cache-Control','no-store');
+ res.setHeader('X-Robots-Tag','noindex, follow');
+ const send=(s,ct='text/html; charset=utf-8',status=200)=>{res.setHeader('Content-Type',ct);return res.status(status).end(req.method==='HEAD'?'':s)};
+ if(!['GET','HEAD'].includes(req.method))return res.status(405).end();
+ if(!/^\/regionen(?:\/[a-z0-9-]+){0,2}$/.test(path)&&path!=='/sitemap-regionen.xml')return res.status(404).end();
+ try{
+ if(!inflight)inflight=publicCatalogResult().finally(()=>{inflight=null});
+ const d={...await inflight};
+ if(d.status!==200||!Array.isArray(d.items)||d.items.some(p=>!p.city||!p.title||!p.id||!p.reference||(p.status&&p.status!=='Vermarktung'))||new Set(d.items.map(p=>String(p.id))).size!==d.items.length)throw Error();
+ Object.assign(d,await remember(d.items));
+ if(d.registry!=='ok')console.warn('regional_city_registry_unavailable')
+ let links=['/regionen'];for(let c of new Set(d.items.map(p=>p.city))){let l=d.items.filter(p=>p.city===c);if(l.length<3)continue;let a='/regionen/'+slugify(c.toLowerCase().replaceAll('ü','ue').replaceAll('ä','ae').replaceAll('ö','oe'));links.push(a);for(let [s,v] of Object.entries({haeuser:'Haus',wohnungen:'Wohnung',grundstuecke:'Grundstück'})){let n=l.filter(p=>p.type===v).length;if(n>=3&&n<l.length)links.push(a+'/'+s)}}
+
+
+ if(path==='/sitemap-regionen.xml'){
+ if(enabled)res.setHeader('X-Robots-Tag','index, follow');
+ return send('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+links.map(x=>'<url><loc>'+origin+x+'/</loc></url>').join('')+'</urlset>','application/xml');
+ }
+ let h=region(d,u);if(h){h=h.replace(/(href|action)="(\/regionen[^"?]*?)(\?[^"]*)?"/g,(_,attr,p,q)=>attr+'="'+p.replace(/\/$/,'')+'/'+(q||'')+'"')
+if(!u.search&&links.includes(path)){const canonical=origin+path+'/';h=h.replace('</head>','<link rel="canonical" href="'+canonical+'"></head>').replace('"@type":"CollectionPage"','"@type":"CollectionPage","url":"'+canonical+'"')}}
+
+ if(!h)return res.status(404).end();
+ const eligible=enabled&&!u.search&&links.includes(path)&&u.pathname.endsWith('/');
+ const robots=eligible?'index, follow, max-image-preview:large':'noindex, follow';
+ res.setHeader('X-Robots-Tag',robots);
+ return send(prepareConsentHtml(h.replace('</head>','<meta name="robots" content="'+robots+'"><style>'+"\n.reg nav{display:flex;flex-wrap:wrap;gap:12px 20px;margin:20px 0;align-items:center}\n.reg nav a,.reg details a,.reg form a{color:#345b6e;text-decoration:underline;text-underline-offset:4px}\n.reg details{border-bottom:1px solid #c8d8da;padding:17px 0;line-height:1.55}\n.reg summary{cursor:pointer;font-weight:650;color:#345b6e}\n.reg .towns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px;margin:18px 0}\n.reg .towns>*{background:white;border:1px solid #e3e9ea;border-radius:9px;padding:16px}\n.reg section{scroll-margin:105px;line-height:1.6}\n.reg section h2{color:#345b6e;font-size:clamp(25px,3vw,40px);margin:38px 0 15px}\n.reg .pp-search{align-items:end;margin-top:22px}\n.reg .pp-search label,.reg .pp-search input,.reg .pp-search select{min-width:0}\n.reg .pp-search input{font:inherit;background:white;color:#172f35;border:1px solid #c8d8da;border-radius:5px;min-height:46px;padding:8px 12px;width:100%}\n.reg .pp-search a{align-self:center}\n.reg .pp-heading h1,.reg section h2,.reg summary{overflow-wrap:anywhere}\n@media(max-width:680px){.property-preview .reg .pp-search{grid-template-columns:1fr;padding:16px}.reg nav{font-size:14px}.reg .pp-grid{grid-template-columns:minmax(0,1fr)}}\n"+'</style></head>')));
+ }catch{res.setHeader('Retry-After','60');return send('Angebote derzeit nicht verfügbar','text/plain; charset=utf-8',503)}
+}

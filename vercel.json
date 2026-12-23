@@ -3015,6 +3015,10 @@
     }
   ],
   "rewrites": [
+    {"source":"/regionen/","destination":"/api/regionen?slsRoute=overview"},
+    {"source":"/regionen/:slsCity/","destination":"/api/regionen?slsRoute=city&slsCity=:slsCity"},
+    {"source":"/regionen/:slsCity/:slsKind/","destination":"/api/regionen?slsRoute=category&slsCity=:slsCity&slsKind=:slsKind"},
+    {"source":"/sitemap-regionen.xml","destination":"/api/regionen?slsRoute=map"},
     {
       "source": "/danke-termin/",
       "destination": "/api/retired-page"

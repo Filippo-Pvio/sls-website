@@ -25,6 +25,6 @@ export async function buildSeo(){
  }
  const urls=pages.map(p=>`  <url><loc>${escapeHtml(origin+p.url)}</loc>${p.lastmod?`<lastmod>${p.lastmod}</lastmod>`:''}</url>`).join('\n');
  await writeFile(path.join(output,'sitemap-static.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
- await writeFile(path.join(output,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['static','immobilien','referenzen'].map(kind=>`<sitemap><loc>${origin}/sitemap-${kind}.xml</loc></sitemap>`).join('')}</sitemapindex>\n`);
+ await writeFile(path.join(output,'sitemap.xml'),`<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['static','immobilien','referenzen',...(process.env.SLS_REGIONS_RELEASE==='1'&&process.env.VERCEL_ENV==='production'?['regionen']:[])].map(kind=>`<sitemap><loc>${origin}/sitemap-${kind}.xml</loc></sitemap>`).join('')}</sitemapindex>\n`);
  console.log(`SEO built: ${pages.length} indexable static pages, full navigation and linked entity data.`);
 }
