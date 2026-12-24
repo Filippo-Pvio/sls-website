@@ -48,6 +48,13 @@ async function profiles(key){
     }
     const distribution={};for(const label of ['BUY','RENT','UNSET','OTHER']){const selected=all.filter(p=>{const type=String(p.marketing_type??'').trim();return label==='UNSET'?!type:label==='OTHER'?type&&!['BUY','RENT'].includes(type):type===label;});const clients=rows=>new Set(rows.filter(p=>Number.isSafeInteger(Number(p.client_id))&&Number(p.client_id)>0).map(p=>String(p.client_id))).size;distribution[label]={profiles:selected.length,activeProfiles:selected.filter(p=>p.active===true).length,clients:clients(selected),activeClients:clients(selected.filter(p=>p.active===true))};}const activeAll=all.filter(p=>p.active===true),unique=rows=>new Set(rows.filter(p=>Number.isSafeInteger(Number(p.client_id))&&Number(p.client_id)>0).map(p=>String(p.client_id))).size;
     console.info('SLS buyer demand distribution',JSON.stringify({profiles:all.length,clients:unique(all),activeClients:unique(activeAll),activeBuyOrUnsetClients:unique(activeAll.filter(p=>p.marketing_type==='BUY'||!String(p.marketing_type??'').trim())),distribution}));
+    // Aggregate linkage coverage only. No IDs, object details or contact data in logs.
+    if(process.env.VERCEL_ENV==='preview' && process.env.VERCEL_GIT_COMMIT_REF==='preview/phase-452-kaeuferfinder'){
+      const unknown=activeAll.filter(p=>!String(p.marketing_type??'').trim());
+      const fields=['inquiry_id','request_id','unit_id','property_id','real_estate_id','source_unit_id','origin_unit_id','inquiry','property','unit','source','automatic','auto_generated','created_at','last_inquiry_at','last_activity_at'];
+      const coverage=Object.fromEntries(fields.map(field=>[field,unknown.filter(p=>p[field]!=null&&p[field]!=='').length]));
+      console.info('buyer_link_coverage',JSON.stringify({profiles:unknown.length,coverage}));
+    }
     snapshot={rows:all,checkedAt:new Date().toISOString(),until:Date.now()+300000};return snapshot;
   })().finally(()=>{inflight=null;});return inflight;
 }
