@@ -2,6 +2,32 @@
 // node audit.mjs --test or node audit.mjs --read-only (see preview dependencies below).
 import assert from 'node:assert/strict';
 const key=process.env.PROPSTACK_API_KEY;
+function reason(e){
+ const msg=e?.message||'';
+ if(/^(HTTP_\d{3}|invalid total|pagination drift|partial result|origin|NO_KEY|INVALID_EVENT|NO_LINK|BAD_RESPONSE|MISMATCH)$/.test(msg))return msg.replaceAll(' ','_');
+ if(/Timeout|Abort/.test(e?.name)||/timeout/i.test(msg))return 'TIMEOUT';
+ if(e instanceof SyntaxError)return 'INVALID_JSON';
+ const code=e?.cause?.code;
+ if(['ECONNRESET','ETIMEDOUT','ENOTFOUND','EAI_AGAIN','UND_ERR_CONNECT_TIMEOUT'].includes(code))return code;
+ return 'REQUEST_FAILED'
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function attempt(stage,id,fn,pause=sleep,log=console.log){
+ for(let n=1;n<=3;n++){
+  const start=Date.now();
+  try{
+   const result=await fn();
+   if(n>1)log('DIAG',JSON.stringify({stage,id,n,reason:'RECOVERED',ms:Date.now()-start}));
+   return result
+  }catch(e){
+   const code=reason(e);
+   const again=n<3&&!/^(NO_KEY|origin|NO_LINK|INVALID_EVENT|HTTP_4(?!08|29))/.test(code);
+   log('DIAG',JSON.stringify({at:new Date().toISOString(),stage,id,n,reason:code,ms:Date.now()-start,again}));
+   if(!again)throw e;
+   await pause(code==='HTTP_429'?15000*n:1000*2**n)
+  }
+ }
+}
 async function get(path,params={}){
  if(!key)throw Error('NO_KEY');
  const url=new URL('https://api.propstack.de/v1/'+path);url.search=new URLSearchParams(params);
@@ -14,7 +40,7 @@ async function all(path,params){
  const byId=new Map();let total;
  for(let page=1;page<=100;page++){
   const d=await get(path,{...params,with_meta:1,page,per:100});
-  const rows=d.data??d.events;
+  const rows=path==="events"?d.events:d.data;
   total??=d.meta?.total_count;
   if(!Number.isInteger(total)||total>=10000||total!==d.meta.total_count||!Array.isArray(rows))throw Error('invalid total');
   for(const item of rows){
@@ -50,8 +76,9 @@ async function pageText(browser,url){
  const ok=r.method()==='GET'&&u.protocol==='https:'&&(u.hostname==='propstack.de'||u.hostname.endsWith('.propstack.de'))&&!['image','font','media'].includes(r.resourceType());
  return ok?route.continue():route.abort();
  });
- await page.goto(url,{waitUntil:'domcontentloaded',timeout:15000});
- await page.waitForFunction(()=>/\d{1,2}:\d\d|nicht mehr verfügbar|ausgebucht/.test(document.body.innerText),null,{timeout:8000}).catch(()=>{});
+ const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:15000});
+ if(!response?.ok())throw Error(response?"HTTP_"+response.status():"BAD_RESPONSE");
+ await page.waitForFunction(()=>/\d{1,2}:\d\d|nicht mehr verfügbar|ausgebucht/.test(document.body.innerText),null,{timeout:10000});
  return await page.locator('body').innerText()
  }finally{await page.close().catch(()=>{})}
 }
@@ -75,27 +102,36 @@ function advice(states,marked){
 }
 async function audit(){
  const now=Date.now(),end=now+14*86400000;
- const active=await all('units',{expand:1,cf_telli_anrufassistent:'true'});
+ const active=await attempt('units',0,()=>all('units',{expand:1,cf_telli_anrufassistent:'true'}));
  if(active.some(u=>u.custom_fields?.telli_anrufassistent?.value!==true||!/^SLS\s*\d+$/.test(u.unit_id)))throw Error('scope');
- const browser=await launch(),cache=new Map(),report=[];
+ const browser=await attempt('browser',0,launch),cache=new Map(),report=[];
  try{
  for(const u of active){
  let states=[];
  try{
- const events=await all('events',{property:u.id,note_type:321136,ends_at_after:new Date(now).toISOString(),starts_at_before:new Date(end).toISOString()});
+ const events=await attempt('events',u.id,()=>all('events',{property:u.id,note_type:321136,ends_at_after:new Date(now).toISOString(),starts_at_before:new Date(end).toISOString()}));
  for(const e of events){
  if(e.state==='cancelled'||Date.parse(e.ends_at)<=now||Date.parse(e.starts_at)>=end)continue;
- if(Number(e.note_type_id)!==321136||!e.mass_viewing_url){states.push('UNKNOWN');continue}
- if(!cache.has(e.id))cache.set(e.id,await pageText(browser,e.mass_viewing_url));
- states.push(compare(e,u.unit_id,cache.get(e.id),now,end))
+ try{
+ const state=await attempt('booking',u.id,async()=>{
+  if(Number(e.note_type_id)!==321136||!slots(e,now,end))throw Error('INVALID_EVENT');
+  if(!e.mass_viewing_url)throw Error('NO_LINK');
+  const html=cache.get(e.id)??await pageText(browser,e.mass_viewing_url);
+  const label=compare(e,u.unit_id,html,now,end);
+  if(label!=='FREE'&&label!=='FULL'){cache.delete(e.id);throw Error(label==='MISMATCH'?'MISMATCH':'BAD_RESPONSE')}
+  cache.set(e.id,html);
+  return label
+ });
+ states.push(state)
+ }catch(e){states.push('ERROR_'+reason(e));if(e.message==='HTTP_429')throw e}
  }
- }catch(err){states.push(/^HTTP_\d+$/.test(err.message)?err.message:'UNKNOWN');if(err.message==='HTTP_429')throw err}
+ }catch(err){states.push('ERROR_'+reason(err));if(err.message==='HTTP_429')throw err}
  const marked=Array.isArray(u.group_ids)?u.group_ids.map(String).includes('769862'):undefined;
  report.push([u.id,u.unit_id,advice(states,marked),states.join('+')||'NONE']);
  await new Promise(resolve=>setTimeout(resolve,300))
  }
  }finally{await browser.close()}
- const check=await all('units',{expand:1,cf_telli_anrufassistent:'true'});
+ const check=await attempt('units',0,()=>all('units',{expand:1,cf_telli_anrufassistent:'true'}));
  assert.deepEqual(check.map(u=>u.id).sort(),active.map(u=>u.id).sort());
  console.log('SUMMARY',new Date(now).toISOString(),new Date(end).toISOString(),report.length,cache.size);
  for(let i=0;i<report.length;i+=7)console.log('RESULT',JSON.stringify(report.slice(i,i+7)))
@@ -120,6 +156,21 @@ function test(){
  console.log('CHECK tests passed')
 }
 test();
+async function retryTests(){
+ let calls=0;const pause=async()=>{},log=()=>{};
+ const output=await attempt('events',0,async()=>{if(++calls<3)throw new DOMException('timeout','TimeoutError');return []},pause,log);
+ assert.deepEqual(output,[]);assert.equal(calls,3);
+ calls=0;
+ await assert.rejects(attempt('booking',0,async()=>{calls++;throw Error('HTTP_503')},pause,log));assert.equal(calls,3);
+ calls=0;
+ await assert.rejects(attempt('events',0,async()=>{calls++;throw Error('HTTP_403')},pause,log));assert.equal(calls,1);
+ assert.equal(advice(['ERROR_TIMEOUT'],true),'REVIEW');
+ assert.equal(advice(['ERROR_NO_LINK'],false),'REVIEW');
+ assert.equal(advice(['FULL'],true),'REMOVE');
+ assert.equal(advice(['ERROR_TIMEOUT','FREE'],false),'SET');
+ console.log('CHECK retry tests passed')
+}
+await retryTests();
 if(process.argv.includes('--read-only')&&process.env.VERCEL_ENV==='preview'){
  try{await audit()}catch(e){console.error('ERROR audit stopped',/^(HTTP_\d+|NO_KEY|scope|invalid total|pagination drift|partial result)$/.test(e.message)?e.message:e.name);process.exitCode=1}
 }
