@@ -299,5 +299,45 @@
     "title": "Volksbanken Raiffeisenbanken: Nießbrauch – Nutzung, Kosten und Verkauf",
     "url": "https://www.vr.de/privatkunden/themenwelten/familie/erbschaft/niessbrauch.html",
     "checkedAt": "2026-12-22"
+  },
+  "weg3_freiflaechen": {
+    "title": "§ 3 WEG: Sondereigentum an Räumen, Stellplätzen und Freiflächen",
+    "url": "https://www.gesetze-im-internet.de/woeigg/__3.html",
+    "checkedAt": "2026-12-29"
+  },
+  "weg5_eigentumsinhalt": {
+    "title": "§ 5 WEG: Gegenstand und Inhalt des Sondereigentums",
+    "url": "https://www.gesetze-im-internet.de/woeigg/__5.html",
+    "checkedAt": "2026-12-29"
+  },
+  "weg7_aufteilungsplan": {
+    "title": "§ 7 WEG: Grundbuch und Aufteilungsplan",
+    "url": "https://www.gesetze-im-internet.de/woeigg/__7.html",
+    "checkedAt": "2026-12-29"
+  },
+  "weg10_vereinbarungen": {
+    "title": "§ 10 WEG: Wirkung von Vereinbarungen gegenüber Erwerbern",
+    "url": "https://www.gesetze-im-internet.de/woeigg/__10.html",
+    "checkedAt": "2026-12-29"
+  },
+  "weg20_veraenderungen": {
+    "title": "§ 20 WEG: Bauliche Veränderungen",
+    "url": "https://www.gesetze-im-internet.de/woeigg/__20.html",
+    "checkedAt": "2026-12-29"
+  },
+  "bnotk_teilungserklaerung": {
+    "title": "Notar.de: Blick in die Teilungserklärung schützt vor Überraschungen",
+    "url": "https://www.notar.de/aktuelles/details/rechte-und-pflichten-von-wohnungseigentuemern",
+    "checkedAt": "2026-12-29"
+  },
+  "goller_stellplaetze": {
+    "title": "Notarin Alexandra Goller: Teileigentum, Garagen und Stellplätze",
+    "url": "https://www.notarin-goller.de/notarielle-leistungen/immobilien/teileigentum-garagen-stellplaetze/",
+    "checkedAt": "2026-12-29"
+  },
+  "nrw_nutzungsaenderung": {
+    "title": "Bauportal NRW: Genehmigungspflichtige Nutzungsänderung",
+    "url": "https://bauportal.nrw/genehmigungspflichtige-nutzungsaenderung-nordrhein-westfalen",
+    "checkedAt": "2026-12-29"
   }
 }

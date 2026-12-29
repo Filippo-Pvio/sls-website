@@ -56,6 +56,10 @@
     "url": "/blog/themen/kaufen-finanzieren/seite/2/"
   },
   {
+    "path": "blog/themen/kaufen-finanzieren/seite/3/index.html",
+    "url": "/blog/themen/kaufen-finanzieren/seite/3/"
+  },
+  {
     "path": "blog/themen/erben-lebenssituationen/index.html",
     "url": "/blog/themen/erben-lebenssituationen/"
   },
@@ -374,6 +378,10 @@
   {
     "path": "hausverkauf-wohnrecht-niessbrauch/index.html",
     "url": "/hausverkauf-wohnrecht-niessbrauch/"
+  },
+  {
+    "path": "wohnungskauf-garten-stellplatz-dachboden/index.html",
+    "url": "/wohnungskauf-garten-stellplatz-dachboden/"
   },
   {
     "path": "blog/redaktion/index.html",
