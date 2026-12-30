@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node test.mjs",
+    "test": "node test.mjs"
+  },
+  "dependencies": {
+    "@sparticuz/chromium": "140.0.0",
+    "playwright-core": "1.55.0",
+    "@vercel/blob": "2.8.0"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "framework": null,
+  "outputDirectory": "public",
+  "buildCommand": "node test.mjs",
+  "installCommand": "npm install --ignore-scripts --no-audit --no-fund",
+  "regions": [
+    "fra1"
+  ],
+  "functions": {
+    "api/sync.mjs": {
+      "maxDuration": 300,
+      "includeFiles": "node_modules/@sparticuz/chromium/bin/**"
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/sync",
+      "schedule": "*/15 * * * *"
+    }
+  ]
+}
