@@ -33,7 +33,7 @@ export async function openLedger(){
    const missing=Array.from({length:span},(_,i)=>q-i).filter(i=>!timeSlots.has(i));
    const unique=k=>[...new Set(recent.flatMap(r=>r.changes.filter(x=>x[3]===k).map(x=>x[0])))];
    const stats={from:recent[0].started,to:summary.started,runs:recent.length,slots:timeSlots.size,missing,
-    checks:count('n'),added:count('SET'),removed:count('REMOVE'),reviews:count('errors'),drift:recent.filter(x=>x.drift.length).length,
+    checks:count('n'),failedReads:count('failedReads'),recovered:count('recovered'),free:count('FREE'),none:count('NONE'),full:count('FULL'),added:count('SET'),removed:count('REMOVE'),reviews:count('errors'),drift:recent.filter(x=>x.drift.length).length,
     paused:count('PAUSE'),invalid:count('invalid'),pausedObjects:[...new Set(recent.flatMap(x=>x.paused))],
     setObjects:unique('SET'),removedObjects:unique('REMOVE'),reviewObjects:unique('REVIEW')};
    console.log('CONTROL '+JSON.stringify(stats))

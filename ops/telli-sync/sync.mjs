@@ -1,3 +1,5 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
+const diagnostics=new AsyncLocalStorage();
 const key=process.env.PROPSTACK_API_KEY;
 function reason(e){
  const msg=e?.message||'';
@@ -14,10 +16,12 @@ async function attempt(stage,id,fn,pause=sleep,log=console.log){
   const start=Date.now();
   try{
    const result=await fn();
+   if(n>1&&diagnostics.getStore())diagnostics.getStore().recovered++;
    if(n>1)log('DIAG',JSON.stringify({stage,id,n,reason:'RECOVERED',ms:Date.now()-start}));
    return result
   }catch(e){
    const code=reason(e);
+   if(diagnostics.getStore())diagnostics.getStore().failedReads++;
    const again=n<3&&!/^(NO_KEY|origin|NO_LINK|INVALID_EVENT|HTTP_4(?!08|29))/.test(code);
    log('DIAG',JSON.stringify({at:new Date().toISOString(),stage,id,n,reason:code,ms:Date.now()-start,again}));
    if(!again)throw e;
@@ -63,11 +67,15 @@ function slots(e,now,until){
  for(let t=start;t+step<=end;t+=step)if(t>now&&t<until&&(counts.get(t)||0)<max)free.push(berlin.format(t));
  return free
 }
-async function launch(){const {default:chromium}=await import('@sparticuz/chromium');const {chromium:engine}=await import('playwright-core');return engine.launch({args:chromium.args.filter(a=>a!=='--single-process'),executablePath:await chromium.executablePath(),headless:true,env:{PATH:process.env.PATH,HOME:'/tmp',LD_LIBRARY_PATH:process.env.LD_LIBRARY_PATH||''}})}
+async function launch(){const {default:chromium}=await import('@sparticuz/chromium');const {chromium:engine}=await import('playwright-core');return engine.launch({args:chromium.args.filter(a=>a!=='--single-process'),executablePath:await chromium.executablePath(),headless:true,env:{PATH:process.env.PATH,HOME:'/tmp',FONTCONFIG_PATH:process.env.FONTCONFIG_PATH||'/tmp/fonts',LD_LIBRARY_PATH:process.env.LD_LIBRARY_PATH||''}})}
 async function pageText(browser,url){
  if(new URL(url).origin!=='https://crm.propstack.de') throw Error('origin');
  const page=await browser.newPage({locale:'de-DE',timezoneId:'Europe/Berlin',serviceWorkers:'block'});
  try{
+ const counts={},failures=new Set();
+ page.on('pageerror',e=>failures.add(['SyntaxError','TypeError','ReferenceError','RangeError'].includes(e.name)?e.name:'pageerror'));
+ page.on('response',r=>{const k=r.request().resourceType()+'_'+r.status();counts[k]=(counts[k]||0)+1});
+ page.on('requestfailed',r=>{const code=r.failure()?.errorText?.match(/net::ERR_[A-Z_]+/)?.[0];if(code)failures.add(r.resourceType()+'_'+code)});
  await page.route('**/*',route=>{
  const r=route.request(),u=new URL(r.url());
  const ok=r.method()==='GET'&&u.protocol==='https:'&&(u.hostname==='propstack.de'||u.hostname.endsWith('.propstack.de'))&&!['image','font','media'].includes(r.resourceType());
@@ -75,7 +83,11 @@ async function pageText(browser,url){
  });
  const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:15000});
  if(!response?.ok())throw Error(response?"HTTP_"+response.status():"BAD_RESPONSE");
- await page.waitForFunction(()=>/\d{1,2}:\d\d|nicht mehr verfügbar|ausgebucht/.test(document.body.innerText),null,{timeout:10000});
+ await page.waitForFunction(()=>/\d{1,2}:\d\d|nicht mehr verfügbar|ausgebucht/.test(document.body.innerText),null,{timeout:10000}).catch(async err=>{
+  const body=await page.locator('body').innerText({timeout:1500}).catch(()=>'');
+  console.log('BOOKING_DIAG',JSON.stringify({counts,failures:[...failures],size:body.length,dom:await page.evaluate(()=>[document.body.textContent.length,document.querySelectorAll('button').length,/SLS\s*\d+/.test(document.body.textContent),/\d\d:\d\d/.test(document.body.textContent),document.fonts.status]).catch(()=>[]),sls:/SLS\s*\d+/.test(body),region:process.env.VERCEL_REGION}));
+  throw err
+ });
  return await page.locator('body').innerText()
  }finally{await page.close().catch(()=>{})}
 }
@@ -129,7 +141,7 @@ async function scope(known=[]){
  const tags=Array.isArray(listed)?listed:listed.data;
  if(!Array.isArray(tags)||!tags.some(g=>g.id===tag&&g.name==='telli – Freie Besichtigungstermine'))throw Error('TAG');
  const active=await all('units',activeParams),tagged=await all('units',markedParams),units=new Map();
- if(!active.length&&tagged.length&&tagged.some(u=>flag(u)===true&&!u.archived))throw Error('SCOPE');
+ if(!active.length&&tagged.some(u=>flag(u)===true&&!u.archived))throw Error('SCOPE');
  for(const u of active){
   if(flag(u)!==true||u.archived!==false)throw Error('SCOPE');
   units.set(u.id,u)
@@ -202,6 +214,9 @@ function fingerprint(rows){
  return JSON.stringify(rows.map(e=>[e.id,e.property?.id,e.note_type_id,e.state,e.mass_viewing,e.starts_at,e.ends_at,e.slot_step,e.max_participants_per_slot,e.mass_viewing_url,e.viewings?.map(v=>v.viewing_date).sort()]).sort((a,b)=>a[0]-b[0]))
 }
 async function run(write=false,ledger){
+ return diagnostics.run({failedReads:0,recovered:0},()=>processUnits(write,ledger))
+}
+async function processUnits(write,ledger){
  const now=Date.now(),end=now+336*3600000;
  const units=await attempt('scope',0,()=>scope(ledger?.ids)),report=[];
  if(write)await ledger.track(units.map(u=>u.id));
@@ -258,7 +273,7 @@ async function run(write=false,ledger){
   if(!u||status(u)!==kind||write&&action!=='REVIEW'&&marked(u)!==['SET','KEEP_ON'].includes(action))drift.push(name)
  }
  for(const name of map.keys())drift.push(name);
- const summary={started,live:write,n:report.length,errors,drift,elapsed:Date.now()-now};
+ const summary={started,...diagnostics.getStore(),live:write,n:report.length,errors,drift,elapsed:Date.now()-now};
  for(const [name,kind,state,action] of report){
   for(const k of [kind,action,...(state==='NONE'?['NONE']:state.includes('FREE')?['FREE']:state.startsWith('FULL')&&!state.includes('ERROR')?['FULL']:[])])summary[k]=(summary[k]||0)+1
  }

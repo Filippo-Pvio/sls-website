@@ -68,3 +68,25 @@ await update(structuredClone(record),'REMOVE');
 assert.equal(writes,2);
 assert.deepEqual(record.group_ids,[98,1234]);
 console.log('CHECK scope, preservation, conflict, verification passed')
+
+assert.equal(advice(['FREE','UNKNOWN'],false),'REVIEW');
+assert.equal(advice(['FULL','FULL'],true),'REMOVE');
+assert.equal(advice(['FREE'],true,'ACTIVE'),'KEEP_ON');
+assert.equal(advice(['FREE'],false,'INACTIVE'),'KEEP_OFF');
+assert.equal(advice(['FREE'],true,'ARCHIVED'),'REMOVE');
+assert.equal(status({...unit,archived:true}),'ARCHIVED');
+assert.equal(status({...unit,property_status:{name:'Reserviert'}}),'INACTIVE');
+assert.equal(status({...unit,property_status:null}),'UNKNOWN');
+assert.equal(status({...unit,custom_fields:{}}),'UNKNOWN');
+assert.equal(status({...unit,custom_fields:{},confirmedOff:true}),'DISABLED');
+assert.equal(status({...unit,custom_fields:{telli_anrufassistent:{value:false}}}),'DISABLED');
+console.log('CHECK status transitions passed')
+process.env.VERCEL_ENV='production';
+process.env.CRON_SECRET='x'.repeat(48);
+const {default:handler}=await import('./api/sync.mjs');
+for(const [method,authorization] of [['GET',''],['GET','Bearer '+'z'.repeat(48)],['POST','Bearer '+process.env.CRON_SECRET]]){
+ const res={setHeader(){},status(code){assert.equal(code,401);return this},end(){this.done=true}};
+ await handler({method,headers:{authorization}},res);
+ assert.equal(res.done,true)
+}
+console.log('CHECK authorization passed')
