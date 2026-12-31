@@ -22,7 +22,14 @@
 <style>
 #google-dorsten .home-google-trust-label{font:400 14px/1.45 Raleway,sans-serif;letter-spacing:normal;color:#1f1f1f;white-space:nowrap;text-transform:none}
 .sls-review-info{margin:8px auto 0;max-width:640px;text-align:center;font-size:13px;color:#42535a;grid-column:1/-1}
-.sls-review-info summary{cursor:pointer}.sls-review-info a{text-decoration:underline}
+.sls-rating-row{position:relative;width:fit-content;max-width:100%;box-sizing:border-box;padding-right:32px;margin:12px auto 0}
+.sls-rating-row #google-dorsten{margin:0}
+.sls-rating-row .sls-review-info{margin:0;contain:inline-size}
+.sls-review-info summary{position:absolute;right:0;top:7px;display:grid;place-items:center;width:32px;height:32px;cursor:pointer;list-style:none;border-radius:50%}
+.sls-review-info summary::-webkit-details-marker{display:none}
+.sls-review-info summary:focus-visible{outline:2px solid currentColor}
+.sls-review-info summary:hover,.sls-review-info[open] summary{background:rgba(11,17,18,.07)}
+.sls-review-info a{text-decoration:underline}
 #kundenstimmen .sls-origin-card{height:auto;min-height:160px;display:flex;flex-direction:row;align-items:center;gap:22px;padding:24px}
 .sls-origin-card img{border-radius:50%;object-fit:cover;flex:none;width:82px;height:82px}
 .sls-origin-card strong{display:block;font:500 24px/1.25 "Playfair Display",Georgia,serif}
@@ -60,12 +67,12 @@
         <a class="trust-badge-card" href="https://anbieter.immobilie1.de/anbieter/sls-immobilienpartner-gmbh" target="_blank" rel="noopener"><img src="/assets/images/immobilie1-siegel-version-partner.png" alt="Immobilie1 Partner"></a>
         <a class="trust-badge-card" href="https://www.kleinanzeigen.de/pro/sls-immobilienpartner" target="_blank" rel="noopener noreferrer"><img src="/assets/images/kleinanzeigen-premium-partner.webp" alt="Kleinanzeigen Premium Partner" width="400" height="400" decoding="async"></a>
       </div>
-      <a class="home-google-trust trust-motion-right" href="https://share.google/qbk6kf2K0Cemc8Zeq" target="_blank" rel="noopener noreferrer" data-home-google-trust id="google-dorsten" style="scroll-margin-top:135px">
+      <div class="sls-rating-row"><a class="home-google-trust trust-motion-right" href="https://share.google/qbk6kf2K0Cemc8Zeq" target="_blank" rel="noopener noreferrer" data-home-google-trust id="google-dorsten" style="scroll-margin-top:135px">
         <span class="home-google-trust-label" translate="no">Google Maps</span>
         <strong class="home-google-trust-score"></strong>
         <span class="home-google-trust-stars" aria-hidden="true"></span>
         <span class="home-google-trust-count">Bewertungen ansehen ↗</span>
-      </a><details class="sls-review-info"><summary>Wie kommen die Bewertungen zustande?</summary><p>Durchschnitt und Anzahl stammen von Google Maps für unser Büro in Dorsten. Die verlinkten Einzelbewertungen sind eine Auswahl und keine repräsentative Stichprobe. Wir prüfen nicht selbst, ob die Verfasser unsere Leistungen genutzt haben. Google bestätigt das ebenfalls nicht, prüft aber auf gefälschte Inhalte und entfernt erkannte Verstöße.</p><p><a href="https://support.google.com/contributionpolicy/answer/7422880?hl=de" rel="noopener noreferrer" target="_blank">Google-Richtlinien</a> · <a href="/datenschutz/#google-bewertungen">Datenschutz und Nutzungsbedingungen</a></p></details>
+      </a><details class="sls-review-info"><summary aria-label="Wie kommen die Bewertungen zustande?" title="Wie kommen die Bewertungen zustande?"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="currentColor"><circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="10" cy="6" r="1.15"/><path d="M9 9h2v6H9z"/></svg></summary><p>Durchschnitt und Anzahl stammen von Google Maps für unser Büro in Dorsten. Die verlinkten Einzelbewertungen sind eine Auswahl und keine repräsentative Stichprobe. Wir prüfen nicht selbst, ob die Verfasser unsere Leistungen genutzt haben. Google bestätigt das ebenfalls nicht, prüft aber auf gefälschte Inhalte und entfernt erkannte Verstöße.</p><p><a href="https://support.google.com/contributionpolicy/answer/7422880?hl=de" rel="noopener noreferrer" target="_blank">Google-Richtlinien</a> · <a href="/datenschutz/#google-bewertungen">Datenschutz und Nutzungsbedingungen</a></p></details></div>
     </div>
   </section>
 
