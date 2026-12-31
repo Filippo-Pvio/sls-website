@@ -50,11 +50,11 @@
         <a class="trust-badge-card" href="https://anbieter.immobilie1.de/anbieter/sls-immobilienpartner-gmbh" target="_blank" rel="noopener"><img src="/assets/images/immobilie1-siegel-version-partner.png" alt="Immobilie1 Partner"></a>
         <a class="trust-badge-card" href="https://www.kleinanzeigen.de/pro/sls-immobilienpartner" target="_blank" rel="noopener noreferrer"><img src="/assets/images/kleinanzeigen-premium-partner.webp" alt="Kleinanzeigen Premium Partner" width="400" height="400" decoding="async"></a>
       </div>
-      <a class="home-google-trust trust-motion-right" href="https://share.google/qbk6kf2K0Cemc8Zeq" target="_blank" rel="noopener" data-home-google-trust>
-        <span class="home-google-trust-label">Google</span>
-        <strong class="home-google-trust-score">–</strong>
-        <span class="home-google-trust-stars" aria-hidden="true">★★★★★</span>
-        <span class="home-google-trust-count">Bewertungen werden geladen …</span>
+      <a class="home-google-trust trust-motion-right" href="https://share.google/qbk6kf2K0Cemc8Zeq" target="_blank" rel="noopener" data-home-google-trust id="google-dorsten" style="scroll-margin-top:135px">
+        <span class="home-google-trust-label">Google Maps</span>
+        <strong class="home-google-trust-score"></strong>
+        <span class="home-google-trust-stars" aria-hidden="true"></span>
+        <span class="home-google-trust-count">Bewertungen ansehen ↗</span>
       </a>
     </div>
   </section>
@@ -181,9 +181,9 @@
 
           <h2>Was Kunden über SLS Immobilienpartner sagen.</h2>
         </div>
-        <p>Unabhängige Bewertungen und aktuelle Google-Rezensionen – direkt aus unserem Unternehmensprofil.</p>
+        <p>Ausgewählte Auszüge aus Google Maps. Die vollständige Rezension öffnet sich beim Klick auf die Karte.</p>
       </div>
-      <div class="google-review-slider reveal" data-google-review-slider hidden>
+      <div class="google-review-slider reveal" data-google-review-slider id="kundenstimmen" style="scroll-margin-top:120px" hidden>
         <div class="google-review-slider-head">
           <div>
             <h3>Erfahrungen mit SLS Immobilienpartner</h3>
@@ -461,26 +461,28 @@
   const box=document.querySelector('[data-google-rating]');
   const trust=document.querySelector('[data-home-google-trust]');
   const slider=document.querySelector('[data-google-review-slider]');
+  const reviews=[{"text":"„Angefangen bei der Werteinschätzung durch Herrn Livera, der sich sensibel in Hausverkäufer aufgrund von Erbschaft einstellt und fachlich hochkompetent berät …“","author":"Bettina Alzner","googleMapsUri":"https://maps.app.goo.gl/iAwqDabn7UrioGfdA","published":"Google Maps · Auszug","rating":5},{"text":"„Vielen Dank Herr Dennis Sahlmen!!! Dieser Makler und das Unternehmen für das es steht, hat mir alle sorgen des Objektverkaufes und der weiteren Suche komplett …“","author":"Kadir B.","googleMapsUri":"https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sChdDSUhNMG9nS0VJQ0FnSUN0bzRibjhBRRAB!2m1!1s0x0:0xdf996794c2ce85eb!3m1!1s2@1:CIHM0ogKEICAgICto4bn8AE%7CCgwIoo7qrQYQwP7LxgM%7C?hl=en","published":"31.01.2024","rating":5},{"text":"„Herr Stratmann ist ein absoluter Profi. Er zeichnet sich durch eine sehr hohe Fachkompetenz, ein sehr hohes Engagement und eine sehr gute Erreichbarkeit …“","author":"K","googleMapsUri":"https://www.google.com/maps/reviews/data=!4m6!14m5!1m4!2m3!1sCi9DQUlRQUNvZENodHljRjlvT2tZNWJVdERkMHBtWjJzMmRWOVRObGd5UVVJeGFtYxAB!2m1!1s0x8a1a616dc32ad483:0xdf996794c2ce85eb","published":"04.09.2026","rating":5},{"text":"„Herr Busch war stets äußerst freundlich, kompetent und jederzeit für Fragen und Anliegen erreichbar. …“","author":"Maria P.","googleMapsUri":"https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT2tGTWRGRmxUMDAyVEhOcVp6aEZieTFDWlZadmJVRRAB!2m1!1s0x0:0xdf996794c2ce85eb!3m1!1s2@1:CAIQACodChtycF9oOkFMdFFlT002THNqZzhFby1CZVZvbUE%7C0dEQaz8UDvL%7C?hl=en","published":"13.12.2025","rating":5},{"text":"„Herr Demirli hat uns während des gesamten Prozesses äußerst kompetent, zuverlässig und engagiert begleitet. …“","author":"Martyna K.","googleMapsUri":"https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT25CSmNYUXlRbHBUV2s5eFFWVkpaMUUzTWtGbVVtYxAB!2m1!1s0x0:0xdf996794c2ce85eb!3m1!1s2@1:CAIQACodChtycF9oOnBJcXQyQlpTWk9xQVVJZ1E3MkFmUmc%7C%7C?hl=en-US","published":"12.05.2026","rating":5},{"text":"„Beratung, Kommunikation, Erreichbarkeit bzw. die ganze Abwicklung beim Hauskauf war mit Frau Wawrosch hervorragend. Ebenso die fachliche Kompetenz. …“","author":"Torsten Schöneborn","googleMapsUri":"https://www.google.com/maps/reviews/data=!4m6!14m5!1m4!2m3!1sCi9DQUlRQUNvZENodHljRjlvT25OMExWZE1jMmxaWW1ndFgyZDRjbDlvT1daeWIxRRAB!2m1!1s0x8a1a616dc32ad483:0xdf996794c2ce85eb","published":"26.06.2026","rating":5},{"text":"„Herr Allamezade von der SLS Immobilien Partner GmbH betreute und begleitete den Verkauf unserer Immobilie in hervorragender Weise. …“","author":"Ralph H.","googleMapsUri":"https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT21OaVRFaFJPQzFUTld4MWFuTkxZMDlRTkdGaWFFRRAB!2m1!1s0x0:0xdf996794c2ce85eb!3m1!1s2@1:CAIQACodChtycF9oOmNiTEhROC1TNWx1anNLY09QNGFiaEE%7C0d3OYWAfgyO%7C?hl=en","published":"10.11.2025","rating":5},{"text":"„Es war von Anfang bis Ende eine sehr vertrauensvolle, zuverlässige und ehrliche Zusammenarbeit mit Herrn Nico Hryn …“","author":"Wolfgang Schultheiss","googleMapsUri":"https://maps.app.goo.gl/xvXq5x48yXtoq4NBA","published":"Google Maps · Auszug","rating":5},{"text":"„Herr Werner war sehr zuvorkommend und freundlich. Er hat mir alles Notwendige erklärt, wofür ich ihm danke.“","author":"Mustafa D.","googleMapsUri":"https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT2xSNVoyNVpVR3gyVVV4WkxVOUthakU0YTBnMWRYYxAB!2m1!1s0x0:0xdf996794c2ce85eb!3m1!1s2@1:CAIQACodChtycF9oOlR5Z25ZUGx2UUxZLU9KajE4a0g1dXc%7C%7C?hl=en-US","published":"06.07.2026","rating":5},{"text":"„Wir möchten uns herzlich bei Herrn Dustin Offermann für die hervorragende Betreuung bedanken. …“","author":"Turan","googleMapsUri":"https://www.google.com/maps/reviews/data=!4m6!14m5!1m4!2m3!1sCi9DQUlRQUNvZENodHljRjlvT2s5TFNuaGpXVVJCYkUxWlJGRkJkSEo1U1haNGIyYxAB!2m1!1s0x8a1a616dc32ad483:0xdf996794c2ce85eb","published":"17.06.2026","rating":5},{"text":"„Sehr netter Kontakt mit Herrn Hofmann. Er hat mir umfangreich meine Fragen beantwortet und mir mögliches weitere Procedere geschildert. …“","author":"Aggi B.","googleMapsUri":"https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT21sWk5GVTVWbWcxTUdOMU9VUm9URnByTTA1aFZXYxAB!2m1!1s0x0:0xdf996794c2ce85eb!3m1!1s2@1:CAIQACodChtycF9oOmlZNFU5Vmg1MGN1OURoTFprM05hVWc%7C%7C?hl=en-US","published":"19.07.2026","rating":5},{"text":"„Frau Landripet war sehr gut vorbereitet, freundlich und kompetent. …“","author":"Rous K.","googleMapsUri":"https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT2paTFJuZE5MWEJxZDFWVVpqUjBaa2xJTUdZNWRVRRAB!2m1!1s0x0:0xdf996794c2ce85eb!3m1!1s2@1:CAIQACodChtycF9oOjZLRndNLXBqd1VUZjR0ZklIMGY5dUE%7C%7C?hl=en-US","published":"22.08.2026","rating":5},{"text":"„Herzlichen Dank an Frau Gina Künnecke für die gute und schnelle Betreuung. …“","author":"Wolfgang B.","googleMapsUri":"https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT2taaGJreGlUVzl0TTA1c04zRlJkRVZXWlZkRFJuYxAB!2m1!1s0x0:0xdf996794c2ce85eb!3m1!1s2@1:CAIQACodChtycF9oOkZhbkxiTW9tM05sN3FRdEVWZVdDRnc%7C%7C?hl=en-US","published":"07.07.2026","rating":5},{"text":"„Ich bin von Ihrer Mitarbeiterin Frau Flöter sehr kompetent, ausführlich und freundlich beraten worden. …“","author":"Clemens K.","googleMapsUri":"https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT2pNeWFIZFpVa2hLVWpCVlgyVXRRM0ZzY1d0U01YYxAB!2m1!1s0x0:0xdf996794c2ce85eb!3m1!1s2@1:CAIQACodChtycF9oOjMyaHdZUkhKUjBVX2UtQ3FscWtSMXc%7C%7C?hl=en-US","published":"28.05.2026","rating":5},{"text":"„Herr Braun war sehr kompetent und freundlich. Die Immobilie hat mir sehr gut gefallen.“","author":"Birgit G.","googleMapsUri":"https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlRQUNvZENodHljRjlvT25OS2VWRlNWbmgzVTA5cVVsbGpWSFJUYldaUU9IYxAB!2m1!1s0x0:0xdf996794c2ce85eb!3m1!1s2@1:CAIQACodChtycF9oOnNKeVFSVnh3U09qUlljVHRTbWZQOHc%7C%7C?hl=en","published":"02.06.2026","rating":5}];
+  async function loadRating(){
+    if(!trust)return;
+    try{
+      const res=await fetch('/api/google-reviews/',{cache:'no-store',signal:AbortSignal.timeout(10500)});
+      if(!res.ok)return;
+      const data=await res.json();
+      if(!(data.rating>0&&data.rating<=5&&Number.isInteger(data.userRatingCount)))return;
+      const score=data.rating.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1});
+      trust.querySelector('.home-google-trust-score').textContent=score;
+      const stars=trust.querySelector('.home-google-trust-stars');
+      stars.textContent='★★★★★';
+      stars.style.clipPath='inset(0 '+(100-data.rating*20)+'% 0 0)';
+      trust.querySelector('.home-google-trust-count').textContent=data.userRatingCount.toLocaleString('de-DE')+' Bewertungen';
+      trust.setAttribute('aria-label','Google Maps · Dorsten · '+score+' von 5 Sternen · '+data.userRatingCount+' Bewertungen');
+    }catch{ /* The link works even if the free quota or Google is unavailable. */ }
+  }
+  if(trust && 'IntersectionObserver' in window){
+    const obs=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){obs.disconnect();loadRating()}},{rootMargin:'120px'});
+    obs.observe(trust);
+  }else loadRating();
   try{
-    const res=await fetch('/api/google-reviews');
-    if(!res.ok) throw new Error('Google rating unavailable');
-    const data=await res.json();
-
-    if(box){
-      const score=box.querySelector('.google-rating-score');
-      const count=box.querySelector('.google-rating-count');
-      if(score) score.textContent=Number(data.rating).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1});
-      if(count) count.textContent=`${Number(data.userRatingCount).toLocaleString('de-DE')} Bewertungen`;
-    }
-    if(trust){
-      const score=trust.querySelector('.home-google-trust-score');
-      const count=trust.querySelector('.home-google-trust-count');
-      if(score) score.textContent=Number(data.rating).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1});
-      if(count) count.textContent=`${Number(data.userRatingCount).toLocaleString('de-DE')} Google-Bewertungen`;
-      if(data.googleMapsUri) trust.href=data.googleMapsUri;
-    }
-
-    const reviews=Array.isArray(data.reviews) ? data.reviews.filter(r=>r && r.text) : [];
     if(slider && reviews.length){
       const track=slider.querySelector('[data-google-review-track]');
       const dots=slider.querySelector('[data-google-review-dots]');
@@ -533,8 +535,8 @@
 
         const googleMark=document.createElement('span');
         googleMark.className='google-review-google-mark';
-        googleMark.textContent='G';
-        googleMark.setAttribute('aria-label','Google');
+        googleMark.textContent='Google Maps';googleMark.style.cssText='font:500 13px Arial,sans-serif;white-space:nowrap;width:auto;color:#444;background:none';
+        googleMark.setAttribute('aria-label','Google Maps');
 
         top.append(identity,googleMark);
 

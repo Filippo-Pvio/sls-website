@@ -137,44 +137,5 @@
     sync();
   });
 
-  const section = document.querySelector('[data-profile-reviews]');
-  if (!section) return;
-  const safeGoogleUrl = raw => {
-    try { const url = new URL(raw); return url.protocol === 'https:' && (url.hostname === 'google.com' || url.hostname.endsWith('.google.com') || url.hostname === 'share.google' || url.hostname === 'maps.app.goo.gl') ? url.href : null; } catch { return null; }
-  };
-  async function loadReviews() {
-    try {
-      const response = await fetch(`/api/profile-reviews?profile=${encodeURIComponent(section.dataset.profileReviews)}`);
-      if (!response.ok) return;
-      const data = await response.json();
-      const companyUrl = safeGoogleUrl(data.company?.url);
-      if (!data.available || !companyUrl || !Number.isFinite(data.company.rating)) return;
-      const review = data.personalReview;
-      const original = safeGoogleUrl(review?.googleMapsUri);
-      if (review?.text && original) {
-        const name = section.dataset.profileName || data.profileName || 'Filippo Livera';
-        section.querySelector('[data-review-heading]').textContent = `Erfahrungen mit ${name}.`;
-        section.querySelector('[data-review-context]').textContent = 'Eine ausgewählte Google-Bewertung zur persönlichen Beratung.';
-        const words = review.text.trim().split(/\s+/);
-        section.querySelector('[data-review-text]').textContent = `„${words.slice(0,25).join(' ')}${words.length > 25 ? ' …' : ''}“`;
-        section.querySelector('.profile-google-label').textContent = 'Google-Bewertung · Auszug';
-        const stars = section.querySelector('[data-review-stars]');
-        stars.textContent = '★'.repeat(Math.min(5, Math.max(0, Math.round(review.rating))));
-        stars.setAttribute('aria-label', `${review.rating} von 5 Sternen`);
-        const author = section.querySelector('[data-review-author]'); author.textContent = review.author; author.href = safeGoogleUrl(review.authorUri) || original;
-        const date = new Date(review.publishTime);
-        if (!Number.isNaN(date.getTime())) { const time = section.querySelector('[data-review-date]'); time.dateTime = date.toISOString(); time.textContent = date.toLocaleDateString('de-DE'); }
-        section.querySelector('[data-review-original]').href = original;
-        if (review.individualLink === false) section.querySelector('[data-review-original]').textContent = 'Bewertung auf Google nachlesen';
-        section.querySelector('[data-personal-review]').hidden = false;
-        section.hidden = false;
-      }
-    } catch { /* Keep the verified editorial excerpt when the live connection is unavailable. */ }
-  }
-  // Fetch once per visit near the section, without storing Google content in the browser.
-  if ('IntersectionObserver' in window) {
-    const anchor = section.previousElementSibling;
-    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); loadReviews(); } }, {rootMargin:'300px'});
-    observer.observe(anchor);
-  } else loadReviews();
+  // Preview C preserves the existing static profile excerpts without a Google request.
 })();
