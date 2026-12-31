@@ -19,7 +19,14 @@
   <link rel="stylesheet" href="/assets/home-active-listings.css?v=20260928-cards">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"RealEstateAgent","name":"SLS Immobilienpartner GmbH","url":"https://sls.de/","telephone":"+49 2369 7428020","email":"service@sls.de","address":{"@type":"PostalAddress","streetAddress":"Ubierweg 2","postalCode":"46286","addressLocality":"Dorsten","addressCountry":"DE"},"areaServed":["Ruhrgebiet","Rheinland","Nordrhein-Westfalen"]}</script>
   <link rel="stylesheet" href="/assets/sales-journey/journey.css?v=26">
-</head>
+<style>
+#kundenstimmen .google-review-card{height:auto;min-height:250px;gap:0}
+#kundenstimmen .google-review-text{display:block;overflow:visible;overflow-wrap:anywhere;-webkit-line-clamp:unset;padding-bottom:15px}
+#kundenstimmen .google-review-google-mark{border:none;border-radius:0;flex:0 0 auto}
+#kundenstimmen .google-review-author{min-width:0;overflow-wrap:anywhere}
+#kundenstimmen .google-review-more{margin-top:auto}
+@media(max-width:600px){#kundenstimmen .google-review-track{grid-auto-columns:94%}#kundenstimmen .google-review-card{padding:16px}#kundenstimmen .google-review-google-mark{font-size:12px!important}#google-dorsten .home-google-trust-count{font-size:13px}}
+</style></head>
 <body class="home-editorial">
 <header class="site-header" data-site-header></header>
 <main id="main">
@@ -565,7 +572,7 @@
       const dotEls=[...dots.children];
       const update=()=>{
         if(!cards.length) return;
-        const center=track.scrollLeft + track.clientWidth/2;
+        const center=track.scrollLeft + cards[0].offsetLeft + cards[0].offsetWidth/2;
         let best=0,dist=Infinity;
         cards.forEach((card,i)=>{
           const c=card.offsetLeft+card.offsetWidth/2;
@@ -577,7 +584,7 @@
       const step=(dir)=>{
         const card=cards[0];
         if(!card) return;
-        track.scrollBy({left:dir*(card.getBoundingClientRect().width+16),behavior:'smooth'});
+        track.scrollBy({left:dir*(card.getBoundingClientRect().width+parseFloat(getComputedStyle(track).columnGap)),behavior:'smooth'});
       };
       prev?.addEventListener('click',()=>step(-1));
       next?.addEventListener('click',()=>step(1));
